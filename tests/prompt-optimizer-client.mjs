@@ -2,9 +2,12 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { assemblePrompt, normalizePromptInput, tryLocalPromptOptimization } from '../lib/prompt-optimizer-core.js';
 
 const source = fs.readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8');
+execFileSync(process.execPath, [fileURLToPath(new URL('../scripts/gen-prompt-changes.mjs', import.meta.url)), '--check']);
 const anchor = 'var clientSlots = clientSlotsPort(ctx);';
 assert.equal(source.split(anchor).length, 2);
 const exposed = source.replace(anchor, 'window.__promptForTest = PromptOptimizerControl; window.__promptSettingsForTest = PromptOptimizerSettings; window.__changesForTest = promptChanges;\n    ' + anchor);
@@ -16,15 +19,15 @@ function nodes(tree) {
 }
 const label = node => (node.props?.children || []).filter(value => typeof value === 'string').join('');
 
-async function fixture({ supports = true, editing = false, localFaithful = false, snapshots = false, resetInstructions = false,
+async function fixture({ supports = true, editing = false, localFaithful = false, localFormat = false, snapshots = false, resetInstructions = false,
   feedback, initialConfig, settings = false } = {}) {
   let entry, cursor = 0, draft = '  画一只猫  ', phase = 'plain', occurrences = [], hold = false, confirm = false, rejectResult = false, malformedSuggestions = false, unconfirmedFaithful = false;
   let nextText = '模型优化后的正文';
   const hooks = [], effects = [], requests = [], configRequests = [], writes = [], pending = [], copied = [], confirmationTexts = [];
   let confirmations = 0;
   const config = { source: 'default', config: { enabled: true, route: { mode: 'session' }, generation: { reasoningEffort: 'off-if-supported', maxOutputTokens: 1200 } },
-    ...(supports ? { capabilities: { rules: true, assemble: true, localFaithful, resetInstructions, targets: ['general', 'image', 'image-edit', 'video', 's2v'],
-      ...(editing ? { editing: ['faithful', 'rewrite', 'suggestions'] } : {}) } } : {}) };
+    ...(supports ? { capabilities: { rules: true, assemble: true, localFaithful, localFormat, resetInstructions, targets: ['general', 'image', 'image-edit', 'video', 's2v'],
+      ...(editing ? { editing: ['faithful', 'rewrite', 'suggestions', ...(localFormat ? ['local-format'] : [])] } : {}) } } : {}) };
   Object.assign(config.config, initialConfig); if (feedback) config.feedback = feedback;
   const react = {
     Fragment: Symbol('fragment'),
@@ -33,6 +36,11 @@ async function fixture({ supports = true, editing = false, localFaithful = false
       const index = cursor++;
       if (!hooks[index]) hooks[index] = { value: typeof initial === 'function' ? initial() : initial };
       return [hooks[index].value, value => { hooks[index].value = typeof value === 'function' ? value(hooks[index].value) : value; }];
+    },
+    useMemo(run, deps) {
+      const index = cursor++;
+      if (!hooks[index] || deps.some((value, i) => value !== hooks[index].deps[i])) hooks[index] = { deps, value: run() };
+      return hooks[index].value;
     },
     useRef(initial) { const index = cursor++; if (!hooks[index]) hooks[index] = { current: initial }; return hooks[index]; },
     useEffect(run, deps) {
@@ -60,7 +68,8 @@ async function fixture({ supports = true, editing = false, localFaithful = false
     const body = JSON.parse(options.body);
     requests.push({ body, signal: options.signal });
     if (rejectResult) return { ok: false, json: async () => ({ error: '模型响应不符合协议' }) };
-    const local = localFaithful && body.editing === 'faithful' ? tryLocalPromptOptimization(normalizePromptInput(body)) : null;
+    const local = (localFaithful && body.editing === 'faithful') || (localFormat && body.editing === 'local-format')
+      ? tryLocalPromptOptimization(normalizePromptInput(body)) : null;
     const result = local ? { ...local, route: null, configSource: 'not-loaded' }
       : body.mode === 'assemble' ? { ...assemblePrompt(body), route: null }
       : body.editing === 'suggestions' ? { ok: true, original: body.text, optimized: body.text, target: body.target,
@@ -164,7 +173,7 @@ assert.equal(nodes(ui.render()).find(n => n.props?.['aria-label'] === '结果预
 assert(ui.button('处理中…').props.disabled, '旧请求 finally 不解除新请求 busy');
 ui.pending[1].resolve(); await tick(); assert(ui.button('写回输入框'));
 assert.equal(nodes(ui.render()).find(n => n.props?.['aria-label'] === '结果预览').props.value, '当前请求正文');
-assert.deepEqual(JSON.parse(JSON.stringify(ui.diff('😀猫', '😃猫'))), { removed: '😀', added: '😃' });
+assert.deepEqual(Array.from(ui.diff('😀猫', '😃猫').changes, ({ removed, added }) => [removed, added]), [['😀', '😃']]);
 ui.setSession('new-session'); ui.render();
 assert.equal(ui.button('写回输入框'), undefined, '会话切换清除旧预览，即便草稿文本相同');
 ui.click('智能优化');
@@ -265,6 +274,44 @@ assert(nodes(localUi.render()).some(n => label(n) === '忠实整理：无需分�
 assert(!nodes(localUi.render()).some(n => label(n) === '本次只组装，未调用模型'));
 assert(!nodes(localUi.render()).some(n => label(n) === '本次正文处理完整指令'), '没有请求不伪造本次指令快照');
 assert.equal(nodes(localUi.render()).find(n => n.props?.['aria-label'] === '结果预览').props.value, '  画一只猫  ');
+const newUi = await fixture({ editing: true, localFormat: true });
+const original = '两朵蓝紫色鸢尾，左侧的略低。4:3，不要文字。';
+const rewritten = '三朵蓝紫色鸢尾，右侧的略低。16:9，加入标题。';
+newUi.setDraft(original);
+newUi.click('整理排版'); await tick();
+assert.equal(newUi.requests.at(-1).body.editing, 'local-format');
+assert(nodes(newUi.render()).some(node => label(node) === '本地排版，未调用模型'));
+assert.equal(newUi.writes.length, 0);
+newUi.chooseEditing('rewrite');
+newUi.setResultText(rewritten);
+newUi.click('改写表达'); await tick();
+const comparison = newUi.diff(original, rewritten);
+assert.deepEqual([...new Set(comparison.changes.flatMap(change => change.labels))],
+  ['数字或数量', '方位', '比例', '否定措辞']);
+const negation = comparison.changes.findIndex(change => change.labels.includes('否定措辞'));
+const restore = index => nodes(newUi.render()).find(node => node.props['aria-label'] === '恢复第 ' + (index + 1) + ' 处原文').props.onClick;
+const stale = restore(negation);
+newUi.editPreview(rewritten + '保留花形。');
+stale();
+assert(nodes(newUi.render()).some(node => label(node).includes('预览已变化')));
+restore(negation)();
+assert.equal(nodes(newUi.render()).find(node => node.props['aria-label'] === '结果预览').props.value,
+  '三朵蓝紫色鸢尾，右侧的略低。16:9，不要文字。保留花形。');
+const repeated = newUi.diff('甲，保留。乙，保留。', '甲，替换。乙，替换。').changes;
+assert.equal(repeated.length, 2);
+assert.equal(repeated[1].start, '甲，替换。乙，'.length);
+assert.equal(newUi.diff('甲'.repeat(10900), '乙'.repeat(15999)).coarse, true);
+const assembled = newUi.diff('甲', '前缀\n\n甲\n\n后缀', { prefix: '前缀', suffix: '后缀' });
+assert.deepEqual(Array.from(assembled.changes, change => change.assembly), ['程序组装的前缀', '程序组装的后缀']);
+const englishUi = await fixture({ editing: true, localFormat: true });
+const englishDraft = 'Show blue irises. Keep lighting soft. Leave the background clean.';
+englishUi.setDraft(englishDraft);
+englishUi.click('整理排版'); await tick();
+assert.equal(nodes(englishUi.render()).find(node => node.type === 'del').props.children.join(''), '空格');
+assert.equal(nodes(englishUi.render()).find(node => node.type === 'ins').props.children.join(''), '↵↵ 分段换行');
+nodes(englishUi.render()).find(node => node.props?.['aria-label'] === '恢复第 1 处原文').props.onClick();
+assert.equal(nodes(englishUi.render()).find(node => node.props?.['aria-label'] === '结果预览').props.value, englishDraft);
+
 const traced = await fixture({ editing: true, snapshots: true });
 assert(nodes(traced.render()).some(n => label(n) === '智能优化调用文本模型，可能产生费用；只组装原稿与前后缀。'), '已有 faithful 能力但没有新零调用声明时仍说明模型费用');
 traced.click('忠实整理'); await tick();

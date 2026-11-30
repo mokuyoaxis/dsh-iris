@@ -88,5 +88,5 @@ assert.throws(() => normalizePromptInput({ text: 'x', editing: 'other' }));
 assert.throws(() => normalizePromptInput({ text: 'x', editing: 'faithful', rules: [{ id: 'x', label: '变化', kind: 'optimization', text: '改颜色' }] }));
 assert.throws(() => normalizePromptInput({ text: 'x', editing: 'suggestions', rules: [{ id: 'x', label: '输出', kind: 'output', position: 'suffix', text: '尾部' }] }));
 assert.equal(assemblePrompt({ text: 'http://googleusercontent.com/image_generation_content/source' }).optimized, 'http://googleusercontent.com/image_generation_content/source');
-assert.deepEqual(PROMPT_OPTIMIZER_CAPABILITIES.editing, ['faithful', 'rewrite', 'suggestions']);
+assert.deepEqual(PROMPT_OPTIMIZER_CAPABILITIES.editing, ['faithful', 'rewrite', 'suggestions', 'local-format']);
 console.log('PASS 编辑边界：混合媒体拒绝、来源引用、五用途双端口覆盖/顺序、引文/条件/代码、建议零自动采纳与非法协议单调用');

@@ -117,10 +117,11 @@ for (const rel of ['lib/index.js', 'lib/actions.js', 'lib/locate.js', 'lib/summa
 }
 
 // Model Port 共享层只能依赖本轮纯契约，不可反向读取 Host、配置、Store 或协议。
-for (const rel of ['lib/model-port-contract.js', 'lib/model-invoker.js', 'lib/prompt-optimizer-core.js', 'lib/vision-core.js', 'lib/model-call-runtime.js']) {
+for (const rel of ['lib/model-port-contract.js', 'lib/model-invoker.js', 'lib/prompt-optimizer-core.js', 'lib/prompt-local-format.js', 'lib/prompt-changes.js', 'lib/vision-core.js', 'lib/model-call-runtime.js']) {
   const source = read(rel);
   const imports = [...source.matchAll(/\bfrom\s+['"]([^'"]+)['"]/g)].map(match => match[1]);
-  const expected = /(?:prompt-optimizer|vision)-core\.js$/.test(rel) ? ['./model-invoker.js', './model-port-contract.js']
+  const expected = rel.endsWith('prompt-optimizer-core.js') ? ['./model-invoker.js', './model-port-contract.js', './prompt-local-format.js']
+    : rel.endsWith('vision-core.js') ? ['./model-invoker.js', './model-port-contract.js']
     : rel.endsWith('model-call-runtime.js') ? ['./model-port-contract.js']
     : rel.endsWith('model-invoker.js') ? ['./model-port-contract.js'] : [];
   if (JSON.stringify(imports) !== JSON.stringify(expected)

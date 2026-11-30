@@ -45,6 +45,8 @@ try {
   assert(res.status === 200 && json.source === 'default' && json.config.route.mode === 'session', 'GET config 应返回默认配置', json);
   assert(json.capabilities.rules && json.capabilities.assemble, 'GET config 声明规则与只组装能力');
   assert(json.capabilities.localFaithful === true, 'GET config 明确声明单片段零调用，不进入配置导出');
+  assert(json.capabilities.localFormat === true && json.capabilities.editing.includes('local-format')
+    && !Object.hasOwn(json.config, 'capabilities'), 'GET config 声明本地排版能力');
   assert(json.capabilities.resetInstructions === true && Array.isArray(json.feedback.warnings), 'GET config 声明反馈与仅指令恢复能力');
   assert(json.capabilities.targets.includes('image-edit') && json.config.targets['image-edit'].includes('iris_edit_image'), 'GET config 声明改图目标与独立模板');
 
@@ -94,6 +96,15 @@ try {
     && json.route === null && json.configSource === 'not-loaded' && json.execution.modelInvocations === 0 && json.processing === undefined,
   '无 Host 模型的单片段忠实整理零调用，不加载配置/路由或伪造请求', json);
   assert(modelCalls === before);
+  const localFormat = '一朵鸢尾。雨滴挂在花瓣边缘。背景虚化。';
+  res = await fetch(base + '/iris/api/prompt-optimizer/optimize', {
+    method: 'POST', body: JSON.stringify({ text: localFormat, editing: 'local-format', route: {} })
+  });
+  json = await res.json();
+  assert(res.status === 200 && json.original === localFormat && json.optimized === '一朵鸢尾。雨滴挂在花瓣边缘。\n\n背景虚化。'
+    && json.editing.strategy === 'local-format' && json.editing.breaks.length === 1
+    && json.route === null && json.configSource === 'not-loaded' && json.execution.modelInvocations === 0 && json.processing === undefined
+    && modelCalls === before, '无 Host 模型的多句本地排版零调用', json);
   available = true;
   res = await fetch(base + '/iris/api/prompt-optimizer/optimize', {
     method: 'POST', body: JSON.stringify({ text: '原稿', rules: [{ id: 'bad', label: '坏规则', kind: 'output', text: '规则' }] })
