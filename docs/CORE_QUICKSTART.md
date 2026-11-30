@@ -7,7 +7,7 @@ This guide walks through setting up the **Iris 0.3.3** standalone Core workbench
 
 ## Start a new workspace · 新建工作区
 
-Iris requires **Node.js ≥22.1.0**. Install `@mokuyoaxis/dsh-iris@0.3.3` once published (or run `npm ci` inside a source checkout and replace `npx dsh-iris` with `node bin/dsh-iris.js`):
+Iris requires **Node.js ≥22.1.0**. Install `@mokuyoaxis/dsh-iris@0.3.4` once published (or run `npm ci` inside a source checkout and replace `npx dsh-iris` with `node bin/dsh-iris.js`):
 
 ```bash
 IRIS_PREVIEW="$HOME/.iris/preview"

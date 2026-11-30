@@ -4,12 +4,12 @@ Iris 的定位是本地优先、Agent 可控的多模态创作工作区：让用
 
 ## 当前状态
 
-当前版本为 **Iris 0.3.3**（发布说明见 [0.3.3 发行说明](releases/0.3.3.md)、[0.3.2 历史发行](releases/0.3.2.md)、[0.3.1 历史发行](releases/0.3.1.md) 与 [0.3.0 历史发行](releases/0.3.0.md)，范围定义见 [支持范围](BETA_SCOPE.md)，升级指引见 [升级指南](UPGRADING_0.3.md)，历史版本对照保留于 [0.2.7 发行说明](releases/0.2.7.md)）。它以单个 npm 包 `@mokuyoaxis/dsh-iris` 同时提供 **独立 Core Web 工作台**、**通用 MCP（stdio / Streamable HTTP）**、**Headless CLI** 与 **DSH 原生插件**：
+**Iris 0.3.4** 完善了提示词编辑与可选文本模型能力（发布说明见 [0.3.4 发行说明](releases/0.3.4.md)、[0.3.3 发行说明](releases/0.3.3.md)、[0.3.2 历史发行](releases/0.3.2.md)、[0.3.1 历史发行](releases/0.3.1.md) 与 [0.3.0 历史发行](releases/0.3.0.md)，范围定义见 [支持范围](BETA_SCOPE.md)，升级指引见 [升级指南](UPGRADING_0.3.md)，历史版本对照保留于 [0.2.7 发行说明](releases/0.2.7.md)）。它以单个 npm 包 `@mokuyoaxis/dsh-iris` 同时提供 **独立 Core Web 工作台**、**通用 MCP（stdio / Streamable HTTP）**、**Headless CLI** 与 **DSH 原生插件**：
 
 - **全链路媒体与视觉能力**：覆盖图片生成、持久图片导入与 Artifact 改图（含模型级图片协议与 DashScope 原生 Qwen 改图）、ComfyUI 工作流与开放标量参数、视频（t2v/i2v/S2V 及工作台本地抽帧）、TTS 语音合成、音频转写、音乐生成，以及看图问答、长图 OCR（含已完成真机复测的保守跨块边界去重 `boundary-overlap/v0`）、目标定位（含工作台 EXIF 精确 SVG 叠框与零计费一键裁剪）与视频多模态摘要（含工作台抽帧创建）。
 - **模型池、凭据与网络/调度治理**：六类功能支持自动池、手动有序名单或停用（宿主默认视觉与新发现目录模型均需显式确认）；支持 DSH 连接引用与环境变量凭据引用（`apiKeyEnv`）、HTTP(S) 代理节点/有序出口池/供应商绑定、进程内网络 Doctor、有界并发调度及六色能力健康光谱。
 - **持久执行与恢复诊断**：单物理数据根单写者租约，持久记录 Run、Task、Attempt、Operation 与 Artifact 关系，并在工作台提供只读来源/派生血缘视图；支持同步结果缓存的交付恢复与可恢复回收区隔离。0.3.x 持续完善了 Core 拒绝请求时的 Agent 安全诊断、默认串行执行指引、只读连接查回历史 Operation（含 `run_operations` 分页与 `waitMs` 有界等待）以及未知受理防重提保护。
-- **Agent Skills 与提示词优化**：随包提供 DSH 三项 Skill（`iris-use`、`iris-compose-media`、`iris-verify-ui`）、CLI 独立 `iris-core` Skill 与按连接权限生成的 MCP 专属 Skill；DSH 输入区提供支持忠实整理、改写表达与独立建议的 `🫧` 提示词优化器。
+- **Agent Skills 与双端提示词编辑**：随包提供 DSH 三项 Skill（`iris-use`、`iris-compose-media`、`iris-verify-ui`）、CLI 独立 `iris-core` Skill 与按连接权限生成的 MCP 专属 Skill；DSH `🫧` 泡泡提供零模型本地排版、逐处对照与单处恢复、原稿直提建议及 `directions-v1` 方向/细节卡，Core Web 图片草稿内置本地提示词编辑器并支持所有者通过 `--prompt-text-config` 显式接入独立文本模型。
 
 ## 近期优先：插件契约与真实接入
 
@@ -27,7 +27,7 @@ Iris 的定位是本地优先、Agent 可控的多模态创作工作区：让用
 - **创作体验进阶**：在现有零计费本地工具面板与视觉定位/摘要基础上，待更多上游接口成熟后探索多版本选择、局部重绘（mask）、多参考图与连续多轮编辑。
 - **更多协议与音视频衔接**：按实际需求评估原生 Gemini、Fal、Replicate 等协议适配，并在现有视频抽帧/尾帧、数字人与本地音视频合轨基础上继续丰富多步骤创作编排（详见 [视频流程](VIDEO_FLOWS.md) 与 [音乐生成](MUSIC.md)）。
 - **作品库组织与维护**：在现有分页、快速筛选与批量 ZIP 导出基础上，增加收藏、标签与跨页搜索能力；在现有可恢复隔离/恢复基础上开放经确认的永久 `purge` 清理（见 [CLI 管理](CLI_MANAGEMENT.md) 与 [工作台作品管理](WORKBENCH_ARTIFACTS.md)）。
-- **提示词与文本模型端口解耦**：在既有纯核心提示词优化实现上补充共享 `prompt.optimize` Command 与 CLI 入口；进一步冻结中立的 TextModel Port，使通用文本模型（如 Ollama 或兼容文本端点）与媒体 Provider 目录解耦。
+- **提示词扩展入口**：在 0.3.4 已落地的独立 `TextModelPort v0`（`--prompt-text-config`）与 Core Web 图片草稿提示词编辑基础上，后续按实际需求评估扩展至视频/音乐草稿、Headless CLI `prompt.optimize` 命令与 MCP 提示词入口。
 - **成本提示与配额管理**：在有可靠价格数据源的前提下提供成本与策略参考，并探索可选的磁盘空间占用提示与目录新模型显式跟随策略。
 
 ### 0.3 及以后

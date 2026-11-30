@@ -14,7 +14,7 @@ npx dsh-iris artifact import --data-root /absolute/new-core --input '{"image_pat
 npx dsh-iris artifact import --data-root /absolute/new-core --input '{"image_path":"/absolute/second.png"}'
 ```
 
-> 在本地项目中安装 `@mokuyoaxis/dsh-iris@0.3.3` 时，`dsh-iris` 不会自动加入全局 `PATH`，请使用 `npx dsh-iris ...`；从源码仓库运行时请改用 `node bin/dsh-iris.js ...`。
+> 在本地项目中安装 `@mokuyoaxis/dsh-iris@0.3.4` 时，`dsh-iris` 不会自动加入全局 `PATH`，请使用 `npx dsh-iris ...`；从源码仓库运行时请改用 `node bin/dsh-iris.js ...`。
 
 保存启动配置 `/absolute/startup.json`，随后检查并启动工作台（对照板无需媒体 `--allow-execution` 或供应商配置）：
 

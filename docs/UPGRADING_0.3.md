@@ -1,4 +1,4 @@
-# 升级到 Iris 0.3（当前 0.3.3）
+# 升级到 Iris 0.3（当前 0.3.4）
 
 Iris 0.3 将独立 Core 工作台、通用 MCP、持久媒体与视觉流程、零计费本地工具、只读作品血缘、网络出口、有界调度与显式插件整合进正式版，同时保留原生 DSH 插件与独立 CLI。
 
@@ -8,6 +8,14 @@ Iris 0.3 将独立 Core 工作台、通用 MCP、持久媒体与视觉流程、�
 - **确认入口与位置**：提前确认目标 DSH profile 或独立项目路径，以及现有数据根、私有供应商配置、认证目录与连接目录位置。0.3.3 的 DSH 支持范围已通过官方 SDK 实测扩充至[兼容矩阵](DSH_COMPATIBILITY.md)中的 **25 个准确版本**（覆盖 `0.1.2-rc.1` 至 `0.2.2-rc.5`；`0.2.3-alpha.*` 暂未纳入）。
 - **排空并备份**：等待在途任务完成后再正常停止旧写者，并做好配置、数据根与凭据目录的备份。请勿手动删除租约、任务或旧工作区。
 - **保留历史任务身份**：记下已受理或状态未知任务的原 UUID。升级、刷新或重连后，始终通过原 ID 只读查询进度，不要直接重新生成。
+
+## 从 0.3.3 升级到 0.3.4
+
+0.3.4 为 **0.3.3 的完全就地兼容更新**：不新增生产依赖、不改变任何 Core 数据根磁盘格式或流程配方、不修改既有 `providers.json` 或 `prompt-optimizer.json`，且不会自动扩展已保存 MCP 连接的权限：
+
+- **直接升级与安全回退**：正常停止服务、升级安装包并按原命令重启即可；所有 `0.3.0`–`0.3.3` 历史 Run、Task 与 Artifact 保持原样可读。因 0.3.4 的提示词编辑与可选文本模型不落盘新的 Core 记录或配方，Core 数据根可安全就地回退至 0.3.3（仍建议升级前常规备份）；若升级后曾启用文本模型，回退重启 0.3.3 前须先从启动命令或服务脚本中移除 `--prompt-text-config`（旧版 CLI 不识别该参数）。
+- **Core Web 本地编辑默认可用、付费文本默认关闭**：升级后生图与改图草稿自带零费用本地「编辑提示词」弹窗；付费文本改写与建议默认关闭，需在拥有草稿创建权限（`--allow-local-writes` 或 `--allow-execution`）的 `dsh-iris web serve` 上显式传入私有文件 `--prompt-text-config <绝对路径>`（POSIX `0600`）后才向工作台所有者开放。只读工作台可带该配置启动，但不会显示能力，调用端点返回 `403`；MCP 连接同样不可访问（详见 [提示词优化](PROMPT_OPTIMIZER.md#启用-core-web-文本模型)）。
+- **DSH 泡泡平滑演进**：升级后新版 DSH 泡泡默认采用零模型本地排版（`editing: "local-format"`），并协商 `directions-v1` 方向/细节卡；既有自定义 `prompt-optimizer.json`、显式 `faithful` 与 `rewrite` 协议以及 25 个实测 DSH 兼容版本全部保持不变。
 
 ## 从 0.3.0 / 0.3.1 / 0.3.2 升级到 0.3.3
 
@@ -35,10 +43,10 @@ Iris 0.3 将独立 Core 工作台、通用 MCP、持久媒体与视觉流程、�
 
 ```bash
 # 原生 DSH 插件（替换为实际使用的 profile；发布前请使用源码或本地归档）
-dsh plugin --profile web add @mokuyoaxis/dsh-iris@0.3.3
+dsh plugin --profile web add @mokuyoaxis/dsh-iris@0.3.4
 
 # 独立 CLI / Core 项目
-npm install @mokuyoaxis/dsh-iris@0.3.3
+npm install @mokuyoaxis/dsh-iris@0.3.4
 npx dsh-iris --help
 ```
 

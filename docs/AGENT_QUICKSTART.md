@@ -13,7 +13,7 @@
 1. 环境与版本检查
 - 先核对 Node.js 版本（0.3.3 要求 >=22.1.0；若宿主 DSH 要求更高版本以宿主为准）以及目标 DSH profile，运行 dsh --version 确认宿主版本。
 - 若 DSH 属于 docs/DSH_COMPATIBILITY.md 列出的 25 个支持版本，且 0.3.3 已发布，安装：
-  dsh plugin --profile web add @mokuyoaxis/dsh-iris@0.3.3
+  dsh plugin --profile web add @mokuyoaxis/dsh-iris@0.3.4
   （如使用其他 profile，替换命令中的 web；安装或搜索时务必使用完整 scoped 包名 @mokuyoaxis/dsh-iris；发布前验证请使用源码或本地打包归档）。
 - 若 DSH 版本不在兼容矩阵中，先向我报告，不要自行升级宿主或绕过版本检查。
 - 若不使用 DSH 而直接用 CLI，请按 docs/HEADLESS_CLI.md 执行，切勿在旧格式数据根上初始化新执行格式或混用新旧版本写入同一目录。
@@ -37,7 +37,7 @@ Help me install and use Iris (@mokuyoaxis/dsh-iris) based on this repository's R
 1. Environment & Version Check
 - Check Node.js (>=22.1.0 required for Iris 0.3.3; follow the host requirement if DSH requires newer) and the target DSH profile via `dsh --version`.
 - If the DSH version is one of the 25 supported versions in docs/DSH_COMPATIBILITY.md and 0.3.3 is published, install with:
-  dsh plugin --profile web add @mokuyoaxis/dsh-iris@0.3.3
+  dsh plugin --profile web add @mokuyoaxis/dsh-iris@0.3.4
   (Replace `web` with the target profile if needed, always keep the full scoped name `@mokuyoaxis/dsh-iris`, and use a source checkout or local archive before npm publication).
 - If the DSH version is outside the matrix, report it first—do not upgrade the host or bypass version checks.
 - For standalone CLI use without DSH, follow docs/HEADLESS_CLI.md and never mix legacy and new data-root formats.

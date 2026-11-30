@@ -9,12 +9,12 @@
 将固定版本加入 DSH 的 Web profile 并启动（发布前验证请使用源码或本地归档）：
 
 ```bash
-dsh plugin --profile web add @mokuyoaxis/dsh-iris@0.3.3
+dsh plugin --profile web add @mokuyoaxis/dsh-iris@0.3.4
 dsh web
 ```
 
 > [!IMPORTANT]
-> 安装或市场搜索时请认准完整包名 **`@mokuyoaxis/dsh-iris`**（无 scope 的 `dsh-iris` 是另一款插件）。若只下载本地归档可运行 `npm pack @mokuyoaxis/dsh-iris@0.3.3`。
+> 安装或市场搜索时请认准完整包名 **`@mokuyoaxis/dsh-iris`**（无 scope 的 `dsh-iris` 是另一款插件）。若只下载本地归档可运行 `npm pack @mokuyoaxis/dsh-iris@0.3.4`。
 
 - 浏览器默认打开 `http://127.0.0.1:3080`；若启动日志输出了一次性认证参数，请使用完整 URL 打开。
 - 插件会在下一次启动 DSH 时装载（运行前可通过 `dsh --profile web --dump-config` 确认包含 `@mokuyoaxis/dsh-iris` 与唯一 ID `mokuyoaxis-dsh-iris`，profile 机制见 [DSH 官方文档](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/user/develop/basic/publish.md)）。
@@ -25,7 +25,7 @@ dsh web
 无需 DSH，直接在自己的项目中安装使用：
 
 ```bash
-npm install @mokuyoaxis/dsh-iris@0.3.3
+npm install @mokuyoaxis/dsh-iris@0.3.4
 npx dsh-iris --help
 ```
 

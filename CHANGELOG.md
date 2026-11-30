@@ -6,6 +6,17 @@
 
 （尚无未发布变更）
 
+## [0.3.4] - 2026-11-30
+
+**Iris 0.3.4** 围绕提示词编辑与优化体验完成 DSH 与独立 Core Web 双端升级：默认段落整理下沉为零模型调用、可逐字节还原的本地排版，对照升级为有界 Myers 逐处审阅与单处恢复，DSH 接入原稿直接提建议与 `directions-v1` 方向/细节卡，Core Web 图片草稿补齐本地提示词编辑器及显式 `--prompt-text-config` 独立文本模型路由；零新增生产依赖、零数据根格式变更、既有 MCP 连接不扩权（Core 数据根可安全就地回退至 0.3.3，若启用了文本模型须先从启动命令或服务脚本移除 `--prompt-text-config`）。完整说明见[发行说明](docs/releases/0.3.4.md)，升级参考见[升级指南](docs/UPGRADING_0.3.md)。
+
+- 新增零模型调用的本地排版策略（`editing: "local-format"`、`lib/prompt-local-format.js`）：作为新版 DSH 客户端默认整理入口（`capabilities.localFormat: true`），仅在安全句界/行界插入分隔符并保护代码、引文、括号、网址、版本号、光圈、缩写（含 `Dr.`、`e.g.`/`E.g.`、`i.e.`/`I.e.`）、条件与列表/表格/HTML，英文分段不引入新段前导空格；响应记录 UTF-16 `editing.breaks` 可逐字节还原原稿，短稿、已有空行或仅因新增换行超限时保持原文（`local-format-unchanged`）；显式 `faithful` 与 `rewrite` 协议保持兼容。
+- 升级共享逐处对照与单处恢复（`lib/prompt-changes.js` + `scripts/gen-prompt-changes.mjs` 同步守卫）：改用有界 Myers 分词 diff（超预算降级为行/粗粒度对照），识别数字与数量、比例、方位、否定措辞四类约束变化并标注程序组装前后缀，将纯空白/换行差异格式化为可读标记（如 `↵↵ 分段换行`、`空格`），支持每处改动独立「恢复此处原文」。
+- 升级 DSH 建议交互与 `directions-v1` 协议：打开泡泡即可点击「对原稿提建议」而无需先生成预览；协商 `capabilities.suggestionFormats: ["directions-v1"]` 区分互斥创意方向（`direction`）与可叠加细节（`detail`）及可选 `effect`（≤120 字符，空值/`null` 归一化为省略），支持原地切换方向、单条移除已采纳细节并撤回、手改范围追踪与完整删除自动解锁，以及切换用途/会话/编辑草稿时的迟到响应隔离。
+- 新增 Core Web 图片草稿本地提示词编辑器（零费用）：生图与改图表单开放「编辑提示词」原生对话框（`lib/web/prompt-editor.js`），在浏览器本地执行段落整理、可选前后缀组装、手工预览、逐处恢复与画幅/表单尺寸冲突提醒（对 `1664x928` 等 16px 对齐分辨率保留 4% 容差），严格遵守当前表单长度上限并仅在点击「应用到草稿」时更新描述，切换模式、新建草稿或打开已保存流程自动失效旧预览，零 HTTP 写入与零 Core Run/Task/Artifact 创建。
+- 新增 Core Web 显式可选文本模型路由（`--prompt-text-config`）：仅在拥有草稿创建权限（`--allow-local-writes` 或 `--allow-execution`）的 `dsh-iris web serve` 上显式传入私有绝对路径配置（`lstatSync` 普通文件 ≤16 KiB、POSIX `0600`、`version: 1`、`protocol: "openai-chat-completions"`、环境变量 `apiKeyEnv` 或推荐用于本机的 `auth: "none"`、可选 `generation` 预算与 `configId`+`networkPoolId` 故障关闭出口绑定）时向工作台所有者开放 `POST /api/v0/prompt-editor/optimize`（返回普通 JSON；只读工作台可带配置启动但不展示能力，只读会话与 MCP 连接调用端点一律返回 `403 IRIS_PROMPT_TEXT_DENIED`）；上游复用共享 SSE 传输（`createHttpTextModelPort`，严格校验 `finish_reason`，拒绝截断与 `tool_calls`）及按池网络解析（`resolveTextNetwork`，出口池不可用或预检失败时未发送模型生成请求），具备有界请求体、单实例并发上限 2（`429`）、断连与停机取消、凭据脱敏、收/出件目录防重叠及前端「改写表达」「获取建议」「取消请求」「解除方向关联」「解除细节关联」与并发编辑保护。
+- 恢复常规 README 标识并扩充发布验收：移除仅限 2026-11-28 与 0.3.3 的 README 特别版徽标（历史 SVG 资产保留在 `docs/assets/logo/`）；`scripts/verify-release-package.mjs` 扩展至 **10 组** Chromium 浏览器场景（新增覆盖多视口的 `creation`，其中 3b 文本模型交互在 320 px 视口验证）。
+
 ## [0.3.3] - 2026-11-28
 
 Iris 0.3.3 在 0.3.2 基础上接入核心多模态流程闭环（持久音乐 `music/v0`、图生视频 `video-i2v/v0`、数字人视频 `video-s2v/v0` 与多模态插件自动表单）、零计费本地桥接（视频尾帧提取 `mode: "last"`、本地 `ffmpeg` 音视频合轨 `media mux`、Web 内联受控出件落盘与跨模式一键接续草稿）、DSH 宿主兼容范围扩充至 25 个实测版本，以及工作台多项体验维护与边界修复；零新增生产依赖，旧数据根与既有 MCP 连接不自动迁移或扩权（写入 0.3.3 新配方后回滚须使用升级前备份）。完整说明见[发行说明](docs/releases/0.3.3.md)，升级参考见[升级指南](docs/UPGRADING_0.3.md)。
@@ -602,7 +613,8 @@ Iris 0.2.0 要求 Node.js ≥ 22.0.0，DSH 插件仅支持 `0.2.0-rc.2`；旧宿
 - 上传采用流式限额、临时 `.part` 文件和原子落盘，失败时会清理未完成文件。
 - 修改状态的路由拒绝明确的跨站请求，媒体文件继续使用随机能力令牌访问。
 
-[Unreleased]: https://github.com/mokuyoaxis/dsh-iris/compare/v0.3.3...HEAD
+[Unreleased]: https://github.com/mokuyoaxis/dsh-iris/compare/v0.3.4...HEAD
+[0.3.4]: https://github.com/mokuyoaxis/dsh-iris/compare/v0.3.3...v0.3.4
 [0.3.3]: https://github.com/mokuyoaxis/dsh-iris/compare/v0.3.2...v0.3.3
 [0.3.2]: https://github.com/mokuyoaxis/dsh-iris/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/mokuyoaxis/dsh-iris/compare/v0.3.0...v0.3.1

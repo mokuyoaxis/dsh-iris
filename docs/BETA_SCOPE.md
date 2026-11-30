@@ -1,6 +1,6 @@
-# 0.3.3 范围与兼容约定
+# 0.3.4 范围与兼容约定
 
-本文汇总 **Iris 0.3.3** 的功能范围、数据边界与兼容性约定（[0.3.3 发行说明](releases/0.3.3.md)）。历史发行细节见 [0.3.2 发行说明](releases/0.3.2.md)，升级与回滚条件见 [升级指南](UPGRADING_0.3.md)。
+本文汇总 **Iris 0.3.4** 的功能范围、数据边界与兼容性约定（[0.3.4 发行说明](releases/0.3.4.md)）。历史发行细节见 [0.3.3 发行说明](releases/0.3.3.md) 和 [0.3.2 发行说明](releases/0.3.2.md)，升级与回滚条件见 [升级指南](UPGRADING_0.3.md)。
 
 ## 功能范围与边界
 
@@ -12,6 +12,7 @@
 | **创作与作品** | 图片生成与编辑、ComfyUI 声明参数、语音合成、音频转写、持久音乐生成（`music/v0`，含 `retried-from` 重试血缘）、三类固定视频流程（文生 `video-generate/v0` / 图生 `video-i2v/v0` / 数字人 `video-s2v/v0`，含首帧与音频预览、本地均匀抽帧与一键取尾帧及跨模式一键接续草稿）、图片选择（Web 与显式 MCP）、只读来源/派生血缘视图、作品库 `T2V`/`I2V`/`S2V` 徽标与客户端快速筛选、一键复制 ID、原件预览与下载 | 实际支持取决于所配服务与协议；`music/v0` 严格单次提交不做隐式 502 重试；血缘视图为严格只读（不含收藏/标签/归档）；写入 0.3.3 新配方后旧版 0.3.2 不能就地读取，回滚需用升级前备份 |
 | **视觉、OCR、定位与摘要** | 单图看图、长图 OCR（默认保守跨块边界去重 `boundary-overlap/v0`）、`locate/v0` 视觉定位（含 Web EXIF 精确 SVG 叠框、坐标微调与零计费一键裁剪）与 `summarize/v0` 多模态帧摘要（含 Web 视频抽帧创建，需 v5 根） | 保留部分完成、原始分块与实际调用数；2026-11-23 已在正式 `0.3.1` 归档上完成冻结长图 4 次真实视觉 POST 复测（CER `12.93%` → `0%`），但不外推至所有复杂排版或歧义重复；`complete` 仍表示分块执行覆盖而非校对保证 |
 | **本地工具、收件/出件与 HTML 截图** | Web 零计费「本地工具」面板（EXIF 任意裁剪、双图差异热力图、本地 `ffmpeg` 音视频合轨 `media mux` 双源血缘 MP4、显式 HTML 截图、宿主托管插件 Schema 自动表单）与 MCP `local-media`（含 `iris_core_mux_video_audio` 与 `mode: "last"` 尾帧）；显式 `--inbox-dir` 只读收件目录（MCP + Web，含一键导入跨模式草稿）、显式 `--outbox-dir` 受控出件目录（MCP `outbox` + Web 内联一键落盘与总览文件列表）、显式 `--browser-executable` 无头沙箱 `html-render` | 不接受客户端任意宿主路径，不自动探测宿主浏览器；视频抽帧与音视频合轨需 `ffmpeg`/`ffprobe`（合轨上限 32 MiB），HTML 截图依赖显式指定的 Chromium，受控出件部署目录须支持同目录硬链接 |
+| **提示词编辑与文本辅助（0.3.4）** | DSH 泡泡默认零模型本地排版（`local-format`，可逐字节还原）、有界 Myers 逐处对照与四类约束提醒、单处恢复、原稿直提建议与 `directions-v1` 方向/细节卡；Core Web 生图/改图草稿内置零费用本地提示词编辑器（排版、前后缀组装、逐处恢复与 4% 容差画幅提醒），拥有草稿创建权限（`--allow-local-writes` 或 `--allow-execution`）时所有者另可通过 `--prompt-text-config` 显式接入独立 OpenAI Chat Completions 文本模型改写与建议（上游走 SSE、Core Web 接口返回普通 JSON；支持 `apiKeyEnv` 或推荐用于本机的 `auth: "none"` 及 `configId`+`networkPoolId` 故障关闭出口绑定） | Core Web 提示词编辑当前仅面向可编辑的生图与改图草稿，不写入 Core Run/Task/Artifact 或占用 writer 租约；只读工作台可带配置启动但不展示能力、调用端点返回 `403`，MCP 连接一律返回 `403`，单实例并发上限 2；出口池预检失败时未发送模型生成请求（仍可能发生 TCP/CONNECT 探测）；外部文本模型质量与思考 token 消耗取决于所选模型；Headless CLI `prompt.optimize` 与 MCP 提示词入口留待后续评估 |
 | **执行与恢复** | 单根单写者租约、持久 Run/Task/Attempt/Operation、有界媒体调度、原 UUID 恢复（含 `video-s2v` 双源恢复）、`run_operations` 分页、`waitMs` 有界只读等待与本地停止 | 默认串行执行；`unknown` 受理或交付失败绝不自动重提；本地停止不代表远端停费 |
 | **MCP 连接** | stdio 与 Streamable HTTP、8 种客户端预设、按功能/工具/scope 授权、配置导出与自检 | 不自动安装或扫描客户端；不聚合第三方 MCP 服务；旧冻结 12 工具连接清单不自动扩权 |
 | **插件与 Panel** | 5 类贡献（Provider 含 `supportsVideoMode`、多模态业务含 `artifactInputTypes`/`artifact.lineage`、页面、设置、预览器）、宿主托管自动表单、共享工作台上下文、支持整套 Panel 替换 | 插件属于受信任代码（非沙箱/市场）；页面挂载不自动授予业务执行或 MCP 权限 |
@@ -39,4 +40,4 @@
   - `--outbox-dir` 原子不覆盖发布依赖目标文件系统支持同目录硬链接（本机已在 Linux F2FS 实测并通过跨平台 CI）。
   - 历史 Termux/PRoot 环境偶发 CLI 停顿问题仍在开放跟踪。
   - 原生 Windows/WSL 完整 DSH 宿主冒烟、真实 ComfyUI GPU 推理、以及所有第三方供应商/客户端的端到端认证未纳入本版承诺范围。
-- **源码验收**：仓库内的 `npm test`、`npm run lint` 及 CI 打包验收（覆盖 Ubuntu/Windows 双 Node 22 矩阵、真实 tarball 消费、TypeScript `NodeNext` 校验与九组 Chromium 浏览器流程）用于开发与发布验证；正式用户安装 npm 包后无需运行这些开发脚本。
+- **源码验收**：仓库内的 `npm test`、`npm run lint` 及 CI 打包验收（覆盖 Ubuntu/Windows 双 Node 22 矩阵、真实 tarball 消费、TypeScript `NodeNext` 校验与十组 Chromium 浏览器流程）用于开发与发布验证；正式用户安装 npm 包后无需运行这些开发脚本。
