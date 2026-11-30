@@ -47,6 +47,7 @@ try {
   assert(json.capabilities.localFaithful === true, 'GET config 明确声明单片段零调用，不进入配置导出');
   assert(json.capabilities.localFormat === true && json.capabilities.editing.includes('local-format')
     && !Object.hasOwn(json.config, 'capabilities'), 'GET config 声明本地排版能力');
+  strict.deepEqual(json.capabilities.suggestionFormats, ['directions-v1']);
   assert(json.capabilities.resetInstructions === true && Array.isArray(json.feedback.warnings), 'GET config 声明反馈与仅指令恢复能力');
   assert(json.capabilities.targets.includes('image-edit') && json.config.targets['image-edit'].includes('iris_edit_image'), 'GET config 声明改图目标与独立模板');
 
@@ -149,6 +150,20 @@ try {
   json = await res.json();
   assert(res.status === 400 && json.optimized === undefined, '媒体结果混入不冒充文字优化', json);
   assert(modelCalls === countBeforeBoundary + 4, '各案例一次调用，无隐藏重试');
+
+  const beforeDirections = modelCalls;
+  responseText = '{"suggestions":[{"label":"图鉴","text":"植物图鉴插画。","kind":"direction","effect":"突出植物结构。"}],"questions":[]}';
+  res = await fetch(base + '/iris/api/prompt-optimizer/optimize', {
+    method: 'POST', body: JSON.stringify({ text: '鸢尾花', target: 'image', editing: 'suggestions', suggestionFormat: 'directions-v1' })
+  });
+  json = await res.json();
+  assert(res.status === 200 && json.original === '鸢尾花' && json.optimized === '鸢尾花'
+    && json.editing.format === 'directions-v1' && modelCalls === beforeDirections + 1, '直接对原稿获取结构化建议', json);
+  strict.deepEqual(json.suggestions, [{ id: 'suggestion-1', label: '图鉴', text: '植物图鉴插画。', kind: 'direction', effect: '突出植物结构。' }]);
+  res = await fetch(base + '/iris/api/prompt-optimizer/optimize', {
+    method: 'POST', body: JSON.stringify({ text: '鸢尾花', editing: 'rewrite', suggestionFormat: 'directions-v1' })
+  });
+  assert(res.status === 400 && modelCalls === beforeDirections + 1, '改写模式拒绝建议格式，零调用');
 
   const countBeforeRoute = modelCalls;
   res = await fetch(base + '/iris/api/prompt-optimizer/optimize', { method: 'POST', body: JSON.stringify({ text: '原稿', route: { provider: 'chosen' } }) });

@@ -87,6 +87,39 @@ for (const value of [
 assert.throws(() => normalizePromptInput({ text: 'x', editing: 'other' }));
 assert.throws(() => normalizePromptInput({ text: 'x', editing: 'faithful', rules: [{ id: 'x', label: '变化', kind: 'optimization', text: '改颜色' }] }));
 assert.throws(() => normalizePromptInput({ text: 'x', editing: 'suggestions', rules: [{ id: 'x', label: '输出', kind: 'output', position: 'suffix', text: '尾部' }] }));
+assert.throws(() => normalizePromptInput({ text: 'x', editing: 'suggestions', suggestionFormat: 'future' }));
+const structuredPlan = preparePromptOptimization({ text: portrait, editing: 'suggestions', suggestionFormat: 'directions-v1' }, config);
+for (const { system } of [suggestionsPlan, structuredPlan]) {
+  assert.match(system, /"questions":\["…"\]\}.*示例中的「…」是字符串占位。\n先确定建议语言。/);
+  assert.match(system, /原稿明确指定建议语言时，使用指定语言，否则沿用原稿主语言，外语引文和专有名词不参与主语言判定/);
+  assert.match(system, /label、text、effect 和 questions 中的每个问题都使用这一语言。外语引文和专有名词逐字保留。原稿要求每条建议都包含的引文，写入每条建议的 text。$/);
+  assert.match(system, /明确要求互相冲突.*才在 questions 中提出.*此时 suggestions 返回空数组/);
+  assert.match(system, /草稿已足够执行.*返回 \{"suggestions":\[\],"questions":\[\]\}/);
+  assert.match(system, /只把右侧花瓣调深.*无需询问深浅程度、片数或相邻区域/);
+  assert.match(system, /原稿要求保留边缘时，沿用现有形状和过渡。.*只调整阴影强度/);
+  assert.match(system, /每张卡只写一个可独立采纳的方案，在上限内按指定数量给卡。原稿指定比较项时，每个备选都要在该项给出实质变化，其他方面沿用原稿/);
+}
+assert.match(structuredPlan.system, /effect 用一个短语.*120 个字符，空格和标点也计入.*省略 effect/);
+assert.match(structuredPlan.system, /detail 是可叠加的细节，须与原稿、其他 detail 和本次的每个 direction 都兼容；只适用于某一方向的细节写进那张方向卡的 text/);
+const direction = { label: '图鉴', text: '采用植物图鉴式构图。', kind: 'direction', effect: '强调花瓣形态。' };
+const useSuggestion = (plan, items) => runPromptOptimization(createFakeModelPort({
+  steps: [{ text: JSON.stringify({ suggestions: items, questions: [] }) }]
+}).port, plan);
+const structured = await useSuggestion(structuredPlan, [direction]);
+assert.deepEqual(structured.editing, { strategy: 'suggestions', format: 'directions-v1' });
+assert.deepEqual(structured.suggestions, [{ id: 'suggestion-1', ...direction }]);
+for (const omittedEffect of [null, '', '   ']) {
+  const normalized = await useSuggestion(structuredPlan, [{ ...direction, effect: omittedEffect }]);
+  assert.deepEqual(normalized.suggestions, [{ id: 'suggestion-1', label: direction.label, text: direction.text, kind: direction.kind }]);
+}
+await assert.rejects(useSuggestion(suggestionsPlan, [direction]));
+for (const items of [
+  [{ ...direction, kind: undefined }], [{ ...direction, kind: 'unsupported' }],
+  [{ ...direction, effect: 123 }],
+  [{ ...direction, effect: '花'.repeat(121) }], [{ ...direction, effect: 'https://fixture.invalid/result' }],
+  Array(4).fill(direction)
+]) await assert.rejects(useSuggestion(structuredPlan, items));
+assert.deepEqual((await useSuggestion(structuredPlan, [])).suggestions, []);
 assert.equal(assemblePrompt({ text: 'http://googleusercontent.com/image_generation_content/source' }).optimized, 'http://googleusercontent.com/image_generation_content/source');
 assert.deepEqual(PROMPT_OPTIMIZER_CAPABILITIES.editing, ['faithful', 'rewrite', 'suggestions', 'local-format']);
 console.log('PASS 编辑边界：混合媒体拒绝、来源引用、五用途双端口覆盖/顺序、引文/条件/代码、建议零自动采纳与非法协议单调用');

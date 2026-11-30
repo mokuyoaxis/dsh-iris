@@ -26,7 +26,13 @@ v1 配置兼容：增加 `targets["image-edit"]`，旧配置缺少此项时只�
 
 需要等义润色或明确改变某个项目时，选择 **改写表达** 并填写本次改写规则。例如“只把白色丝袜改为黑色，其余保持”授权改变指定颜色；其余事实和否定继续保留。忠实整理不会静默执行或丢弃改写规则。改写表达仍是模型生成文字，新增含义与遗漏需查看对照，不能以结果非空证明忠实。
 
-结果中的 **可选补充与待确认** 独立于正文。点击“获取补充建议”才新增一次模型调用，不自动生成第二轮；默认未勾选，勾选也不改正文，点击“采纳所选建议”后才加入可编辑预览。采纳与撤回不调用模型、不直接写回或发送。手动修改预览会清除旧建议绑定，避免撤回旧快照覆盖你的编辑；再次获取建议针对当前文字。失败、取消、会话切换或请求期间文字变化不会把迟到建议写入预览。
+可以直接点击 **对原稿提建议**，已有预览时可用 **获取补充建议** 对当前预览发起请求。每次获取调用一次文本模型。建议和待确认问题先以卡片显示。采纳后才进入可编辑预览，写回仍需点击「写回输入框」。空结果显示「暂无补充建议」。切换会话或用途、取消请求或等待期间改动文字，都会让迟到建议失效。
+
+建议的标题、正文、效果说明和问题优先使用原稿指定的建议语言，否则沿用原稿的主语言。判断主语言时略过外语引文和专有名词，这些内容按原样保留。原稿要求逐条重复的引文写入每条建议的正文。模型只在要求冲突或缺少必要条件时提问。要素齐全的稿件默认留空，局部改图的细化限定在指定范围内。
+
+原稿只要求比较备选时，每张卡提供一个可单独采纳的方案，并在上限内按指定数量出卡。原稿指定比较项时，各方案都应在该项给出实质变化。例如比较镜头运动时，每张卡都给出一种运镜方式。
+
+支持方向卡的后端会区分**创意方向**和**补充细节**。创意方向一次选一个，可直接换成同批或后续建议中的其他方向。补充细节可以多选，模型收到的指令要求细节与同批每个方向兼容。已采纳的细节可在当前卡片上点「从预览移除」，也可以撤回这次移除。修改方向之外的正文后仍能切换，手动修改过方向本身时，请先在预览中处理它再解除关联。手改过的细节在预览中继续编辑。采纳、切换、移除和撤回只更新预览，无模型调用。
 
 只组装仍为零模型调用。旧后端未声明编辑能力时保留原“智能优化”流程，不发送其不支持的新策略。会话/fixed 模型选择保持，不因为选择“画图”用途就进入生图模型池，也不硬编码供应商默认模型或失败后自动切换。
 
@@ -78,12 +84,13 @@ v1 配置兼容：增加 `targets["image-edit"]`，旧配置缺少此项时只�
 
 现有 `POST /iris/api/prompt-optimizer/optimize` 增加可选 `mode`（`optimize` / `assemble`）与 `rules`；省略时沿用原优化行为。规则形状为 `{ id, label, kind, text, position? }`：kind 是 `optimization` 或 `output`，只有 output 设置 `prefix` / `suffix`。调用者不能伪造 source；响应由程序标记为 `user-selected`。直接 API 在 assemble 模式携带 optimization 规则会拒绝；UI 只组装只提交输出规则。
 
-0.2.2增加可选 `editing: "faithful" | "rewrite" | "suggestions"`，仅用于 optimize。省略时保持旧文字改写协议与 `optimized` 文本响应，不破坏旧调用；新界面显式传 faithful。faithful 允许输出前后缀但不接受 optimization 规则，响应另含 `editing: { strategy, coverage: "exact", order: "preserved", groups }`。suggestions 不接受任何规则，`optimized` 逐字等于原稿，另含 `suggestions: [{ id, label, text }]`、`questions: string[]`，ID 由程序生成；内置指令要求至多三条有用建议/问题，协议上限分别为六条，label 最多 80、text/问题最多 600 字符。它们未经事实验证或采纳，不能当成用户已有要求。
+0.2.2增加可选 `editing: "faithful" | "rewrite" | "suggestions"`，仅用于 optimize。省略时保持旧文字改写协议与 `optimized` 文本响应。faithful 允许输出前后缀，响应另含 `editing: { strategy, coverage: "exact", order: "preserved", groups }`。suggestions 的 `optimized` 逐字等于原稿，另含 `suggestions: [{ id, label, text }]`、`questions: string[]`，ID 由程序生成。内置指令要求至多三条有用建议或问题，协议上限分别为六条，label 最多 80、text 和问题最多 600 字符。faithful 拒绝 optimization 规则，suggestions 拒绝任意规则。
 
 `editing: "local-format"` 仅用于 optimize，允许输出前后缀。响应中的 `editing.breaks` 按原稿顺序列出 `{ offset, text }`，offset 为原稿的 UTF-16 偏移，text 为新增换行。可用这些记录从 `assembly.body` 中移除新增换行并逐字还原原稿。响应有 `execution.modelInvocations: 0`，reason 为 `local-format` 或 `local-format-unchanged`。加载到 `capabilities.localFormat: true` 且 `editing` 含该策略时，界面将它设为默认。
 
 配置 API 在配置对象外返回 `capabilities: { rules: true, assemble: true }`，另声明 `targets` 与 `editing`。客户端读到明确能力才启用规则、只组装、新改图目标与新编辑策略。没有 targets 声明时只启用旧四目标，没有 editing 声明时保持旧智能优化。能力字段不进入配置导出文件。
 
+服务声明 `capabilities.suggestionFormats: ["directions-v1"]` 时，客户端可在 `editing: "suggestions"` 请求中传 `suggestionFormat: "directions-v1"`。响应以 `editing.format` 回显格式。每条建议增添 `kind`（`direction` 或 `detail`），也可以返回不超过 120 个 UTF-16 代码单元的 `effect` 作为展示说明。建议和问题各最多三条。省略格式时沿用原有 `{ id, label, text }` 协议。
 
 参见 [Model Port 契约](MODEL_PORT_CONTRACT.md) 与 [架构边界](ARCHITECTURE.md)。浏览器/Android 交互和真实模型质量需各自验收。
 

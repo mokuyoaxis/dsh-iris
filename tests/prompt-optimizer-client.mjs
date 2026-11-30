@@ -19,14 +19,16 @@ function nodes(tree) {
 }
 const label = node => (node.props?.children || []).filter(value => typeof value === 'string').join('');
 
-async function fixture({ supports = true, editing = false, localFaithful = false, localFormat = false, snapshots = false, resetInstructions = false,
+async function fixture({ supports = true, editing = false, localFaithful = false, localFormat = false, directions = false, snapshots = false, resetInstructions = false,
   feedback, initialConfig, settings = false } = {}) {
   let entry, cursor = 0, draft = '  画一只猫  ', phase = 'plain', occurrences = [], hold = false, confirm = false, rejectResult = false, malformedSuggestions = false, unconfirmedFaithful = false;
   let nextText = '模型优化后的正文';
+  let emptySuggestions = false;
   const hooks = [], effects = [], requests = [], configRequests = [], writes = [], pending = [], copied = [], confirmationTexts = [];
   let confirmations = 0;
   const config = { source: 'default', config: { enabled: true, route: { mode: 'session' }, generation: { reasoningEffort: 'off-if-supported', maxOutputTokens: 1200 } },
     ...(supports ? { capabilities: { rules: true, assemble: true, localFaithful, localFormat, resetInstructions, targets: ['general', 'image', 'image-edit', 'video', 's2v'],
+      ...(directions ? { suggestionFormats: ['directions-v1'] } : {}),
       ...(editing ? { editing: ['faithful', 'rewrite', 'suggestions', ...(localFormat ? ['local-format'] : [])] } : {}) } } : {}) };
   Object.assign(config.config, initialConfig); if (feedback) config.feedback = feedback;
   const react = {
@@ -73,8 +75,14 @@ async function fixture({ supports = true, editing = false, localFaithful = false
     const result = local ? { ...local, route: null, configSource: 'not-loaded' }
       : body.mode === 'assemble' ? { ...assemblePrompt(body), route: null }
       : body.editing === 'suggestions' ? { ok: true, original: body.text, optimized: body.text, target: body.target,
-        editing: { strategy: 'suggestions' }, suggestions: [{ id: 'suggestion-1', label: '可选光线', text: '采用侧面柔光。' },
-          { id: 'suggestion-2', label: '可选构图', text: '采用近景构图。' }], questions: ['是否需要指定画幅？'] }
+        editing: { strategy: 'suggestions', ...(body.suggestionFormat && { format: body.suggestionFormat }) },
+        suggestions: emptySuggestions ? [] : body.suggestionFormat ? [
+          { id: 'suggestion-1', label: '植物图鉴', text: '植物图鉴插画。', kind: 'direction', effect: '突出植物形态。' },
+          { id: 'suggestion-2', label: '雨后特写', text: '雨后花瓣特写。', kind: 'direction' },
+          { id: 'suggestion-3', label: '柔光', text: '采用侧面柔光。', kind: 'detail' }
+        ] : [{ id: 'suggestion-1', label: '可选光线', text: '采用侧面柔光。' },
+          { id: 'suggestion-2', label: '可选构图', text: '采用近景构图。' }],
+        questions: emptySuggestions ? [] : ['是否需要指定画幅？'] }
       : { ok: true, original: body.text, optimized: nextText, target: body.target, mode: 'optimize', rules: body.rules,
         ...(body.editing === 'faithful' ? { optimized: body.text, editing: { strategy: 'faithful', coverage: 'exact', order: 'preserved' } } : {}),
         route: { provider: 'p', model: 'm', reasoningEffort: 'provider-default', reason: '使用当前会话明确选择的模型', textInput: 'supported' } };
@@ -116,6 +124,7 @@ async function fixture({ supports = true, editing = false, localFaithful = false
     setConfirm(value) { confirm = value; }, setHold(value) { hold = value; }, get confirmations() { return confirmations; },
     setReject(value) { rejectResult = value; }, setResultText(value) { nextText = value; },
     setMalformedSuggestions(value) { malformedSuggestions = value; }, setUnconfirmedFaithful(value) { unconfirmedFaithful = value; },
+    setEmptySuggestions(value) { emptySuggestions = value; },
     setSession(value) { props.sessionId = value; },
     editPreview(value) { nodes(render()).find(node => node.props?.['aria-label'] === '结果预览').props.onChange({ target: { value } }); },
     diff: window.__changesForTest,
@@ -238,6 +247,102 @@ assert.equal(nodes(bounded.render()).find(n => n.props?.['aria-label'] === '结�
 const ignoredStrategy = await fixture({ editing: true });
 ignoredStrategy.setUnconfirmedFaithful(true); ignoredStrategy.click('忠实整理'); await tick();
 assert.equal(ignoredStrategy.button('写回输入框'), undefined, '声明编辑能力却忽略策略的后端不能冒充忠实整理');
+
+const direct = await fixture({ editing: true });
+direct.setDraft('鸢尾花');
+direct.click('画图');
+direct.click('对原稿提建议'); await tick();
+assert.equal(direct.requests.length, 1);
+assert.equal(direct.requests[0].body.text, '鸢尾花');
+assert.equal(direct.requests[0].body.target, 'image');
+assert.equal(direct.requests[0].body.suggestionFormat, undefined);
+assert.equal(direct.button('写回输入框'), undefined);
+direct.chooseSuggestion(0, true);
+direct.click('采纳所选建议');
+assert.equal(nodes(direct.render()).find(node => node.props?.['aria-label'] === '结果预览').props.value, '鸢尾花\n\n采用侧面柔光。');
+assert.equal(direct.writes.length, 0);
+
+const staleDraft = await fixture({ editing: true, directions: true });
+staleDraft.setHold(true);
+staleDraft.click('对原稿提建议');
+staleDraft.setDraft('新的草稿'); staleDraft.render();
+staleDraft.pending[0].resolve(); await tick();
+assert.equal(staleDraft.button('采纳所选建议'), undefined);
+staleDraft.click('对原稿提建议');
+staleDraft.click('画图');
+assert(staleDraft.requests.at(-1).signal.aborted);
+staleDraft.pending[1].resolve(); await tick();
+assert.equal(staleDraft.button('采纳此方向'), undefined);
+staleDraft.click('对原稿提建议');
+staleDraft.setSession('new-session'); staleDraft.render();
+assert(staleDraft.requests.at(-1).signal.aborted);
+staleDraft.pending[2].resolve(); await tick();
+assert.equal(staleDraft.button('采纳此方向'), undefined);
+staleDraft.setHold(false); staleDraft.setEmptySuggestions(true);
+staleDraft.click('对原稿提建议'); await tick();
+assert(nodes(staleDraft.render()).some(node => label(node) === '暂无补充建议'));
+assert.equal(staleDraft.button('写回输入框'), undefined);
+
+const directionsUi = await fixture({ editing: true, directions: true });
+directionsUi.setDraft('鸢尾花');
+directionsUi.click('画图'); directionsUi.click('对原稿提建议'); await tick();
+assert.equal(directionsUi.requests.at(-1).body.suggestionFormat, 'directions-v1');
+const pickDirection = aria => {
+  const node = nodes(directionsUi.render()).find(n => n.props?.['aria-label'] === aria);
+  assert(node && !node.props.disabled, aria); node.props.onClick();
+};
+const previewText = () => nodes(directionsUi.render()).find(n => n.props?.['aria-label'] === '结果预览').props.value;
+pickDirection('采纳方向「植物图鉴」');
+directionsUi.editPreview(previewText() + '\n\n不要文字。');
+pickDirection('切换方向到「雨后特写」');
+assert.equal(previewText(), '鸢尾花\n\n雨后花瓣特写。\n\n不要文字。');
+directionsUi.click('撤回上次采纳');
+assert.equal(previewText(), '鸢尾花\n\n植物图鉴插画。\n\n不要文字。');
+directionsUi.chooseSuggestion(0, true); directionsUi.click('采纳所选建议');
+directionsUi.editPreview('浅色背景。\n\n' + previewText());
+directionsUi.click('获取补充建议'); await tick();
+assert.equal(directionsUi.requests.at(-1).body.text, '浅色背景。\n\n鸢尾花\n\n植物图鉴插画。\n\n不要文字。\n\n采用侧面柔光。');
+pickDirection('切换方向到「雨后特写」');
+assert.equal(previewText(), '浅色背景。\n\n鸢尾花\n\n雨后花瓣特写。\n\n不要文字。\n\n采用侧面柔光。');
+directionsUi.editPreview(previewText().replace('雨后花瓣特写。', '雨后绿色花瓣特写。'));
+assert(directionsUi.button('切换到此方向').props.disabled);
+assert(directionsUi.button('解除方向关联'));
+assert.equal(directionsUi.requests.length, 2);
+assert.equal(directionsUi.writes.length, 0);
+directionsUi.click('写回输入框');
+assert.equal(directionsUi.writes.at(-1), previewText());
+
+const restoreDirectionUi = await fixture({ editing: true, directions: true });
+restoreDirectionUi.setDraft('鸢尾花');
+restoreDirectionUi.click('画图'); restoreDirectionUi.click('对原稿提建议'); await tick();
+nodes(restoreDirectionUi.render()).find(n => n.props?.['aria-label'] === '采纳方向「植物图鉴」').props.onClick();
+assert.equal(nodes(restoreDirectionUi.render()).find(n => n.type === 'ins').props.children.join(''), '↵↵ 植物图鉴插画。');
+nodes(restoreDirectionUi.render()).find(n => n.props?.['aria-label'] === '恢复第 1 处原文').props.onClick();
+assert.equal(nodes(restoreDirectionUi.render()).find(n => n.props?.['aria-label'] === '结果预览').props.value, '鸢尾花');
+assert.equal(restoreDirectionUi.button('解除方向关联'), undefined, '恢复原文完整删掉方向后不误判为手改锁定');
+assert(!nodes(restoreDirectionUi.render()).find(n => n.props?.['aria-label'] === '采纳方向「雨后特写」').props.disabled);
+
+const removeUi = await fixture({ editing: true, directions: true });
+const sameDetailInDraft = '鸢尾花。\n\n采用侧面柔光。';
+removeUi.setDraft(sameDetailInDraft);
+removeUi.click('画图'); removeUi.click('对原稿提建议'); await tick();
+removeUi.chooseSuggestion(0, true); removeUi.click('采纳所选建议');
+const findAria = aria => nodes(removeUi.render()).find(node => node.props?.['aria-label'] === aria);
+const clickAria = aria => { const node = findAria(aria); assert(node && !node.props.disabled, aria); node.props.onClick(); };
+const removePreview = () => findAria('结果预览').props.value;
+const removeSoftLight = '从预览移除「柔光」';
+clickAria('采纳方向「植物图鉴」');
+removeUi.editPreview('手写前缀。\n\n' + removePreview());
+clickAria(removeSoftLight);
+assert.equal(removePreview(), `手写前缀。\n\n${sameDetailInDraft}\n\n植物图鉴插画。`, '移除仅作用于采纳的区段，同文原稿与手写前缀都保留');
+removeUi.click('撤回上次移除');
+assert.equal(removePreview(), `手写前缀。\n\n${sameDetailInDraft}\n\n采用侧面柔光。\n\n植物图鉴插画。`);
+clickAria('切换方向到「雨后特写」');
+removeUi.editPreview(removePreview().replace('采用侧面柔光。\n\n雨后花瓣特写。', '采用手改后的柔光。\n\n雨后花瓣特写。'));
+assert.equal(findAria(removeSoftLight), undefined, '手改过的细节不会被卡片移除');
+assert.equal(removePreview(), `手写前缀。\n\n${sameDetailInDraft}\n\n采用手改后的柔光。\n\n雨后花瓣特写。`);
+assert.equal(removeUi.requests.length, 1);
+assert.equal(removeUi.writes.length, 0);
 
 const preserved = await fixture({ editing: true });
 preserved.chooseEditing('rewrite'); preserved.click('改写表达'); await tick();
