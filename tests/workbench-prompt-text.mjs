@@ -83,6 +83,7 @@ try {
     assert.equal((await optimize(session)).status, 403);
     await session.api.dispose();
   }
+  const stoppedTree = tree();
   const session = await start({ promptTextConfigPath, allowExecution: true, executionPorts: imageFlowFixture(dataRoot),
     allowMcp: true, connectionsFile: pair.serverFile });
   const grant = readConnectionGrants(pair.serverFile)[0];
@@ -114,7 +115,7 @@ try {
   process.env.IRIS_TEST_TEXT_KEY = key;
   assert.equal(requests.length, 0);
 
-  const before = tree();
+  const runningTree = tree();
   const rewritten = await optimize(session, { ...rewrite, rules: [{ id: 'prefix', label: '前缀', kind: 'output', position: 'prefix', text: 'Postcard' }] });
   assert.deepEqual(rewritten, { status: 200, body: { contractVersion: 0, optimized: 'Postcard\n\nA single red flower. [redacted]',
     assembly: { prefix: 'Postcard', suffix: '' } } });
@@ -139,7 +140,7 @@ try {
     assert(!JSON.stringify(rejected.body).includes(key));
   }
   assert.equal(requests.length, 5);
-  assert.deepEqual(tree(), before);
+  assert.deepEqual(tree(), runningTree);
 
   const held = [new AbortController(), new AbortController()];
   const pending = held.map((controller, index) => optimize(session, { ...rewrite, text: 'hold response ' + index }, { signal: controller.signal })
@@ -151,10 +152,11 @@ try {
   assert.equal(await pending[0], 'AbortError');
   await waitFor(() => requests[5].closed && !requests[6].closed || requests[6].closed && !requests[5].closed);
   assert.equal((await optimize(session)).status, 200);
+  assert.deepEqual(tree(), runningTree);
   await session.api.dispose();
   await waitFor(() => requests[5].closed && requests[6].closed);
   assert.equal(typeof await pending[1], 'string');
-  assert.deepEqual(tree(), before);
+  assert.deepEqual(tree(), stoppedTree);
 
   const configId = crypto.randomUUID();
   write(promptTextConfigPath, { ...config, configId, networkPoolId: 'text' });
