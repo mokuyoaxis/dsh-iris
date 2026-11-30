@@ -107,7 +107,7 @@
         <article><h3>裁剪与图片差异</h3><p>工作台「本地工具」面板支持 EXIF 方向对齐的任意裁剪与双图差异热力图（零计费）；CLI 与 MCP local-media 分组也支持。</p><div class="overview-tool-actions"><button class="quiet" type="button" data-local-tool="crop">打开裁剪</button><button class="quiet" type="button" data-local-tool="diff">图片差异</button></div><code>run crop · media diff</code></article>
         <article><h3>视频抽帧与合轨</h3><p>视频流程支持本地均匀抽帧、一键提取尾帧直连图生视频/摘要，工作台「本地工具」亦支持视频与音乐/语音零计费合轨（均需系统 ffmpeg / ffprobe）；CLI 与 MCP local-media 分组也支持。</p><div class="overview-tool-actions"><button class="quiet" type="button" data-local-tool="mux">音视频合轨</button></div><code>media frames · media mux</code></article>
         <article><h3>HTML 截图</h3><p>工作台「本地工具」面板支持无网络/无脚本沙箱 HTML 截图（启动时需显式指定 Chromium 与本地写入开关），DSH 使用宿主浏览器。</p><div class="overview-tool-actions"><button class="quiet" type="button" data-local-tool="html">打开 HTML 截图</button></div><code>media html</code></article>
-        <article><h3>提示词优化与组装</h3><p>共享核心与 DSH 泡泡已有实现，需对应文本模型服务；独立 Core 面板与 MCP 待接入。</p></article>
+        <article><h3>提示词优化与组装</h3><p>Core Web 图片表单支持本地段落整理、前后缀组装与逐处恢复；DSH 泡泡另提供文本模型改写与建议；MCP 待接入。</p></article>
       </div></details>
       <details id="overview-notes" class="overview-notes"><summary><span>这些状态如何判断</span><span class="disclosure">展开</span></summary><p>模型候选来自当前工作区配置，标注用途不等于接口可调用。历史实测仅表示记录时的结果；打开或刷新总览不会测试模型、同步远端目录或提交媒体任务。</p><p>作品页展示当前工作区的流程及其关联作品，不会自动汇入其他数据根或旧 DSH 工作区。</p></details>
     </section>
@@ -578,6 +578,7 @@ dsh-iris network catalog create --network-config /private/network-v2.json --prov
             </details>
             <label id="model-label" for="model" class="field-label">图片模型 <small>配置候选</small></label><select id="model" required><option value="">读取模型…</option></select>
             <label id="prompt-label" for="edit-prompt" class="field-label">想改些什么？</label><textarea id="edit-prompt" rows="4" maxlength="12000" required placeholder="描述想保留的细节，以及想尝试的变化…"></textarea>
+            <button id="prompt-editor-open" class="quiet" type="button" aria-haspopup="dialog" aria-controls="prompt-editor-dialog" hidden>编辑提示词</button>
             <div id="summary-inputs" hidden>
               <label for="summary-transcript" class="field-label">字幕或转写（可选）</label>
               <textarea id="summary-transcript" rows="3" maxlength="6000"></textarea>
@@ -729,6 +730,30 @@ dsh-iris network catalog create --network-config /private/network-v2.json --prov
   </main>
   </div></div>
   <dialog id="image-dialog" aria-labelledby="image-dialog-title"><div class="section-heading"><h2 id="image-dialog-title">图片预览</h2><button id="close-image-dialog" class="quiet" type="button" aria-label="关闭图片预览">关闭</button></div><div class="dialog-stage-frame"><img id="expanded-image" alt="放大的作品"><svg id="expanded-overlay" class="locate-overlay" aria-hidden="true" hidden></svg></div><p class="field-note">显示原始图片，不改变作品像素。</p></dialog>
+  <dialog id="prompt-editor-dialog" class="prompt-editor" aria-labelledby="prompt-editor-title">
+    <div class="section-heading"><h2 id="prompt-editor-title">提示词编辑</h2><button id="prompt-editor-close" class="quiet" type="button">关闭</button></div>
+    <div class="prompt-editor-body">
+      <details id="prompt-editor-rules" class="tool-details">
+        <summary><span>前后缀（可选）</span><span class="disclosure">展开</span></summary>
+        <label for="prompt-editor-prefix" class="field-label">前缀</label><textarea id="prompt-editor-prefix" rows="2" maxlength="4000"></textarea>
+        <label for="prompt-editor-suffix" class="field-label">后缀</label><textarea id="prompt-editor-suffix" rows="2" maxlength="4000"></textarea>
+      </details>
+      <div class="export-actions">
+        <button id="prompt-editor-format" class="secondary" type="button">整理排版</button>
+        <button id="prompt-editor-assemble" class="quiet" type="button">只组装</button>
+        <span class="field-note">本地处理</span>
+      </div>
+      <label for="prompt-editor-preview" class="field-label">提示词预览</label><textarea id="prompt-editor-preview" rows="4"></textarea>
+      <div id="prompt-editor-changes" class="prompt-editor-changes" aria-label="提示词改动"></div>
+      <details id="prompt-editor-source" class="tool-details">
+        <summary><span>查看完整原稿</span><span class="disclosure">展开</span></summary><textarea id="prompt-editor-original" aria-label="完整原稿" rows="3" readonly></textarea>
+      </details>
+    </div>
+    <div class="prompt-editor-footer">
+      <p id="prompt-editor-note" class="field-note" role="status" aria-live="polite"></p>
+      <button id="prompt-editor-apply" type="button" disabled>应用到草稿</button>
+    </div>
+  </dialog>
   <dialog id="appearance-dialog" class="appearance-dialog" aria-labelledby="appearance-title">
     <div class="section-heading"><h2 id="appearance-title">外观</h2><button id="appearance-close" class="quiet" type="button">关闭</button></div>
     <div class="iris-swatch" aria-label="鸢尾六色渐变"></div><p class="field-note">一点鸢尾色，留白给创作。设置仅保存在此浏览器。</p>

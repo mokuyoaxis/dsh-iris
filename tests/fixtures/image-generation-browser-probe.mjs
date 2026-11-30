@@ -41,6 +41,30 @@ export async function verifyImageGenerationBrowser({ out, cdp, evaluate, click, 
     await dimensions(1366, 900); await login();
     await evaluate("document.querySelector('#appearance-theme').value='light';document.querySelector('#appearance-theme').dispatchEvent(new Event('input',{bubbles:true}))");
     await check('new v2 workspace defaults to generation without an upload', "document.querySelector('[data-creation-mode=generate]').getAttribute('aria-pressed')==='true'&&document.querySelector('#source-input').hidden&&document.querySelector('#start-edit').textContent==='开始生成'");
+    const unformatted = '一朵蓝紫色鸢尾。花瓣挂着水珠。背景用浅绿色。';
+    const formatted = '一朵蓝紫色鸢尾。花瓣挂着水珠。\n\n背景用浅绿色。';
+    const beforeFormat = posts().length;
+    await input(unformatted);
+    await click('#prompt-editor-open');
+    assert.deepEqual(await evaluate("['edit-prompt','prompt-editor-preview'].map(id=>document.getElementById(id).value)"), [unformatted, formatted]);
+    await click('#prompt-editor-apply');
+    assert.equal(await evaluate("document.querySelector('#edit-prompt').value"), formatted);
+    await click('#prompt-editor-open');
+    await evaluate("document.querySelector('[data-creation-mode=edit]').click()");
+    await check('switching image modes expires the local prompt preview',
+      "!document.querySelector('#prompt-editor-dialog').open&&document.querySelector('[data-creation-mode=edit]').getAttribute('aria-pressed')==='true'");
+    await click('[data-creation-mode=generate]');
+    await input('甲'.repeat(12000));
+    await click('#prompt-editor-open');
+    await click('#prompt-editor-rules > summary');
+    await evaluate("const suffix=document.querySelector('#prompt-editor-suffix');suffix.value='不要文字';suffix.dispatchEvent(new Event('input',{bubbles:true}))");
+    await click('#prompt-editor-assemble');
+    await check('local composition enforces the draft length limit',
+      "document.querySelector('#prompt-editor-apply').disabled&&document.querySelector('#prompt-editor-note').classList.contains('error')&&document.querySelector('#edit-prompt').value.length===12000");
+    await click('#prompt-editor-close');
+    assert.equal(posts().length, beforeFormat);
+    assert.equal(fixture.calls.submit.length, 0);
+    assert.equal((await app.execute('flow.list', {})).total, 0);
     await input(); await measure('generation-desktop-draft'); await capture('generation-desktop-draft');
     const before = posts().length; await click('#start-edit'); await evaluate("document.querySelector('#start-edit').click()");
     await status('图片已就绪');

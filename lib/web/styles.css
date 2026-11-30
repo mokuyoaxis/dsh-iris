@@ -407,6 +407,23 @@ dt { color:var(--muted); } dd { margin:0; overflow-wrap:anywhere; } .run-details
 #connection-revoke-confirm,#connection-delete-confirm { padding:12px 0; font-size:13px; } button.danger { color:var(--error); }
 dialog { border:1px solid var(--line); border-radius:14px; padding:18px; width:min(1000px,94vw); max-height:92dvh; background:var(--panel); color:var(--ink); box-shadow:0 20px 54px color-mix(in srgb,#161124 28%,transparent); }
 dialog::backdrop { background:color-mix(in srgb,#181424 62%,transparent); }
+#prompt-editor-open { justify-self:start; }
+.prompt-editor { width:min(660px,calc(100% - 22px)); padding:0; overflow:hidden; }
+.prompt-editor[open] { display:flex; flex-direction:column; }
+.prompt-editor > .section-heading { padding:12px 16px; margin:0; border-bottom:1px solid var(--line); }
+.prompt-editor-body { padding:12px 16px; min-height:0; overflow:auto; overscroll-behavior:contain; }
+.prompt-editor-footer { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; padding:10px 16px; border-top:1px solid var(--line); }
+.prompt-editor-footer p { flex:1 1 100px; margin:0; }
+.prompt-editor textarea { width:100%; }
+.prompt-editor .export-actions { align-items:center; }
+.prompt-editor-changes { display:grid; gap:8px; max-height:34dvh; overflow:auto; }
+.prompt-editor-change { min-width:0; border:1px solid var(--line); border-radius:10px; padding:8px; }
+.prompt-editor-change p { margin:0 0 5px; }
+.prompt-editor-change-text { white-space:pre-wrap; overflow-wrap:anywhere; }
+.prompt-editor-change-text del,.prompt-editor-change-text ins { display:block; padding:4px 6px; border-radius:6px; }
+.prompt-editor-change-text del { background:rgba(218,98,121,.14); }
+.prompt-editor-change-text ins { background:rgba(58,162,119,.16); text-decoration:none; }
+.prompt-editor-change button { margin-top:6px; }
 .dialog-stage-frame { position:relative; width:100%; height:68dvh; background:radial-gradient(#d9d9dc .7px,transparent .7px) 0 0/10px 10px #f5f5f6; border-radius:9px; overflow:hidden; }
 :root[data-theme="dark"] .dialog-stage-frame { background-color:#262628; }
 .dialog-stage-frame img { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; display:block; }

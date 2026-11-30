@@ -44,10 +44,53 @@ export async function verifyWebCreationBrowser({ out, cdp, evaluate, click, wait
   async function status(text) {
     await wait(() => evaluate(`document.querySelector('#status-title').textContent===${JSON.stringify(text)}&&document.querySelector('#viewer').getAttribute('aria-busy')==='false'`), 'creation status ' + text);
   }
+  async function promptField(id, text) {
+    const expression = '(field => {field.value=' + JSON.stringify(text)
+      + ';field.dispatchEvent(new Event("input",{bubbles:true}));})(document.getElementById(' + JSON.stringify(id) + '))';
+    await evaluate(expression);
+  }
   try {
     await dimensions(1366, 900); await fresh('creation-sync-core');
     await check('empty connected workspace shows a real draft, with no fabricated history', "document.querySelector('#history-list').children.length===0&&!document.querySelector('#viewer-empty').hidden&&document.querySelector('#run-view').hidden&&document.querySelector('#start-edit').disabled&&document.querySelector('#creation-settings').open");
     assert.equal(listCoreTasks(root).total, 0); assert.equal(fixture.calls.submit.length, 0);
+    const editText = '只把右侧花瓣调深，保留构图。';
+    const beforePromptEditor = posts().length;
+    await input(editText);
+    await promptField('edit-size', '1024x1024');
+    const imageBefore = await evaluate("document.querySelector('#input-preview').src");
+    await click('#prompt-editor-open');
+    await click('#prompt-editor-rules > summary');
+    await promptField('prompt-editor-suffix', '不要文字。');
+    await check('edited rules require a new preview before apply', "document.querySelector('#prompt-editor-apply').disabled");
+    await click('#prompt-editor-assemble');
+    assert.equal(await evaluate("document.querySelector('#prompt-editor-preview').value"), editText + '\n\n不要文字。');
+    await check('local prompt assembly marks the suffix and keeps the main draft intact',
+      "document.querySelector('#prompt-editor-changes').textContent.includes('程序组装的后缀')&&document.querySelector('#prompt-editor-changes ins').textContent==='不要文字。'&&document.querySelector('#edit-prompt').value===" + JSON.stringify(editText));
+    await promptField('prompt-editor-prefix', '电影感。');
+    await check('editing rules disables both apply and per-change restore until recomposed',
+      "document.querySelector('#prompt-editor-apply').disabled&&[...document.querySelectorAll('#prompt-editor-changes button')].every(button=>button.disabled)");
+    await promptField('prompt-editor-prefix', '');
+    await click('#prompt-editor-assemble');
+    await dimensions(390, 844);
+    await check('the mobile editor keeps apply visible', "document.querySelector('#prompt-editor-apply').getBoundingClientRect().bottom<=innerHeight&&document.querySelector('#prompt-editor-dialog').scrollWidth<=document.querySelector('#prompt-editor-dialog').clientWidth+1");
+    await capture('creation-prompt-editor-390');
+    await click('#prompt-editor-changes button');
+    assert.equal(await evaluate("document.querySelector('#prompt-editor-preview').value"), editText);
+    await promptField('prompt-editor-preview', editText + '保留叶片。');
+    await click('#prompt-editor-apply');
+    assert.deepEqual(await evaluate("['edit-prompt','model','edit-size'].map(id=>document.getElementById(id).value).concat(document.querySelector('#input-preview').src)"),
+      [editText + '保留叶片。', FLOW_MODEL, '1024x1024', imageBefore], 'applying preview only changes the edit prompt');
+    await dimensions(1366, 900);
+    await click('#prompt-editor-open');
+    await evaluate("document.querySelector('#new-run').click()");
+    await promptField('edit-prompt', editText + '保留叶片。');
+    await evaluate("document.querySelector('#prompt-editor-apply').click()");
+    await check('a new draft with identical text discards the old preview',
+      "!document.querySelector('#prompt-editor-dialog').open&&document.querySelector('#prompt-editor-preview').value===''&&document.querySelector('#edit-prompt').value===" + JSON.stringify(editText + '保留叶片。'));
+    assert.equal(posts().length, beforePromptEditor, 'editing the prompt creates no HTTP writes');
+    assert.equal(fixture.calls.submit.length, 0);
+    assert.equal(listCoreTasks(root).total, 0);
+    assert.equal(readAllOperations(root).length, 0);
     await input();
     await check('desktop draft keeps main input and start action in the first screen', "document.querySelector('#edit-prompt').getBoundingClientRect().bottom<=innerHeight&&document.querySelector('#start-edit').getBoundingClientRect().bottom<=innerHeight");
     await measure('creation-desktop-draft'); await capture('creation-desktop-draft');
@@ -63,7 +106,7 @@ export async function verifyWebCreationBrowser({ out, cdp, evaluate, click, wait
     assert.equal(posts().length - start, 3, 'one explicit click makes one upload, one create and one continue');
     assert.equal(fixture.calls.submit.length, 1); assert.equal(listCoreTasks(root).total, 1); assert.equal(readAllOperations(root).length, 1);
     result.checks.push('double click produces exactly three separately identified writes, one Task and one Provider submit');
-    await check('fixed Run locks the original input and exposes only confirmed result choices', "document.querySelector('#draft-fields').disabled&&!document.querySelector('#source-image').hidden&&!document.querySelector('#output-image').hidden&&document.querySelector('#download').disabled&&!document.querySelector('#run-details').open");
+    await check('fixed Run locks the original input and exposes only confirmed result choices', "document.querySelector('#draft-fields').disabled&&document.querySelector('#prompt-editor-open').hidden&&!document.querySelector('#source-image').hidden&&!document.querySelector('#output-image').hidden&&document.querySelector('#download').disabled&&!document.querySelector('#run-details').open");
     await click('[data-view="overlay"]');
     await evaluate("document.querySelector('#compare-split').value='65';document.querySelector('#compare-split').dispatchEvent(new Event('input',{bubbles:true}))");
     await check('overlay uses original media with an adjustable split', "!document.querySelector('#overlay-view').hidden&&document.querySelector('#overlay-output').style.getPropertyValue('--split')==='65%'");
