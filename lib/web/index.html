@@ -743,7 +743,21 @@ dsh-iris network catalog create --network-config /private/network-v2.json --prov
         <button id="prompt-editor-assemble" class="quiet" type="button">只组装</button>
         <span class="field-note">本地处理</span>
       </div>
+      <div id="prompt-editor-model-actions" hidden>
+        <div class="export-actions">
+          <button id="prompt-editor-rewrite" class="secondary" type="button">改写表达</button>
+          <button id="prompt-editor-suggest" class="secondary" type="button">获取建议</button>
+          <button id="prompt-editor-cancel" class="quiet" type="button" hidden>取消请求</button>
+        </div>
+        <p id="prompt-editor-model-note" class="field-note"></p>
+        <details class="tool-details" id="prompt-editor-rewrite-rules">
+          <summary><span>本次改写规则（可选）</span><span class="disclosure">展开</span></summary>
+          <textarea id="prompt-editor-rewrite-rule" rows="2" maxlength="4000" aria-label="本次改写规则"></textarea>
+        </details>
+      </div>
       <label for="prompt-editor-preview" class="field-label">提示词预览</label><textarea id="prompt-editor-preview" rows="4"></textarea>
+      <p id="prompt-editor-ratio" class="field-note" hidden></p>
+      <div id="prompt-editor-suggestions" class="prompt-editor-changes" aria-label="可选建议" hidden></div>
       <div id="prompt-editor-changes" class="prompt-editor-changes" aria-label="提示词改动"></div>
       <details id="prompt-editor-source" class="tool-details">
         <summary><span>查看完整原稿</span><span class="disclosure">展开</span></summary><textarea id="prompt-editor-original" aria-label="完整原稿" rows="3" readonly></textarea>

@@ -22,6 +22,7 @@ Iris 的核心安全目标是**防止凭据泄露、路径越权、跨站请求�
   2. **环境变量引用（`apiKeyEnv`）**：配置文件仅保存环境变量名称（如 `IRIS_MEDIA_KEY`），由 Core/CLI 进程在调用时于内存中解析实际值，避免密钥进入配置文件或备份（详见 [供应商环境凭据引用](PROVIDER_CREDENTIALS.md)）。
   3. **DSH 宿主连接引用**：仅保存宿主连接标识，不在 Iris 配置中落盘密钥或通用 Base URL；仅在执行操作期间通过公开接口获取内存副本，且只发送到宿主提供的端点（详见 [DSH 连接复用](DSH_PROVIDER_CONNECTIONS.md)）。
 - **全链路错误与目录脱敏**：Provider 错误映射在截断前会精确剥离当次请求已知的 API Key、Bearer Token、常见厂商密钥前缀、签名 URL 查询参数、调用栈与宿主私有绝对路径。若上游模型目录接口异常回显了认证密钥，Iris 会整份拒绝导入并报错（`IRIS_PROVIDER_DIRECTORY_CREDENTIALS`），防止密钥混入模型 ID。
+- **Core Web 独立文本配置隔离（0.3.4）**：`--prompt-text-config` 须为非符号链接私有普通文件（≤16 KiB，POSIX `0600`），且被排除在 `--inbox-dir` / `--outbox-dir` 路径之外；仅支持环境变量凭据引用（`apiKeyEnv`）或无认证模式（`auth: "none"`，推荐仅用于本机端点；配置校验接受合法的不含认证、查询或片段的 HTTP(S) 地址，含非本机地址），不在配置文件落盘明文密钥；仅当工作台拥有草稿创建权限（`--allow-local-writes` 或 `--allow-execution`）时向工作台所有者开放（只读工作台可带配置启动但不展示能力、调用端点返回 `403`），MCP 连接一律拒绝（`403`）；出口池不可用或预检失败时不发送模型生成请求（预检阶段仍可能执行 TCP 或代理 CONNECT 探测）；输出与模型显示名经 `createProviderSecretScrubber` 脱敏，模型错误映射为受控错误，请求与结果均不写入 Core 持久记录。
 
 ### 三类访问凭据分离
 

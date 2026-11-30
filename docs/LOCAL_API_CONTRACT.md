@@ -109,6 +109,13 @@ Bearer、Host/Origin 与 CSP 是不同边界，不能相互替代。静态预览
 | `GET/HEAD /artifacts/:id/lineage` | 无 | 基于已有 `Artifact.relations` 与 `FlowRun` 引用投影该作品的上游来源、直接派生作品与关联流程（各上限 50 项） |
 | `GET/HEAD /runs/:id/lineage` | 无 | 返回本流程引用的作品及其角色，最多各列出 50 项上游流程、上游来源作品、直接派生作品和下游流程。流程间的上下游由产物、对比图或报告的生产与消费关系确定 |
 
+### 工作台可选提示词文本优化（0.3.4）
+
+当 `web serve` 显式传入私有 `--prompt-text-config <绝对路径>`（普通文件、≤16 KiB、POSIX `0600`，与 `providers.json` 独立）且拥有草稿创建权限（`--allow-local-writes` 或 `--allow-execution`）时，向工作台所有者开放以下能力（不创建 Core Run/Task/Artifact，不占用 writer 租约；只读工作台可带该配置启动但不暴露能力，只读会话与任何 MCP 连接调用端点一律返回 `403`）：
+
+- **`GET /api/v0/session`**：仅向 `caller.owner && allowLocalWrites`（`--allow-local-writes` 或 `--allow-execution`）投影只读 `promptText: { enabled: true, model, credentialStatus, editing: ["rewrite", "suggestions"], suggestionFormat: "directions-v1" }`（不返回 `baseUrl`、`apiKeyEnv` 或密钥）。
+- **`POST /api/v0/prompt-editor/optimize`**：接收有界 JSON `{ text, target: "image" | "image-edit", editing: "rewrite" | "suggestions", rules? }` 并返回普通 JSON（`{ contractVersion: 0, optimized, assembly }` 或 `{ contractVersion: 0, suggestions, questions }`）；拒绝其他目标、`local-format`/`assemble` 或任意未授权调用（非所有者或未启用返回 `403 IRIS_PROMPT_TEXT_DENIED`）。单实例并发上限 2（超限返回 `429 IRIS_PROMPT_TEXT_BUSY`）；上游通过 `createHttpTextModelPort` 走 OpenAI Chat Completions SSE 并严格校验 `finish_reason: "stop"`（拒绝 `length` 截断与 `tool_calls`，返回脱敏结果和受控错误）；配置中绑定 `configId` 与 `networkPoolId` 时走 `resolveTextNetwork` 故障关闭解析（出口池不可用或候选预检耗尽返回 `409` 且未发送模型生成请求；预检阶段仍可能执行 TCP 或代理 CONNECT 探测）。客户端断开或服务关闭立即通过 `AbortController` 中止在途调用。
+
 ## 4. FlowView 与操作反馈
 
 浏览器只消费白名单投影，不直接接收磁盘 Run、完整 Task、Attempt、Provider 错误对象或配置。完整详情是用户创作数据，需要认证；摘要不包含 Prompt。

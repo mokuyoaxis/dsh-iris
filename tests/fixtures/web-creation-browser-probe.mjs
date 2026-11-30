@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import http from 'node:http';
 import path from 'node:path';
 import { createApplicationRuntime } from '../../lib/application-runtime.js';
 import { writeLocalApiTokenFile } from '../../lib/local-api.js';
@@ -29,10 +30,10 @@ export async function verifyWebCreationBrowser({ out, cdp, evaluate, click, wait
     }
     await wait(() => evaluate("!document.querySelector('#workspace').hidden&&document.querySelector('#model-summary').textContent!=='读取中'"), 'creation workspace');
   }
-  async function fresh(name, options = {}) {
+  async function fresh(name, options = {}, apiOptions = {}) {
     root = path.join(out, name); fixture = imageFlowFixture(root, options); app = createApplicationRuntime({ dataRoot: root, ...fixture }); apps.push(app);
     await app.execute('flow.init', {}); await app.execute('execution.init', {});
-    session = await restart(root, fixture, config); result.roots.push({ root: name }); await login();
+    session = await restart(root, fixture, config, apiOptions); result.roots.push({ root: name }); await login();
   }
   async function input(prompt = '保留红色主体，调整绿色背景。') {
     const document = await cdp('DOM.getDocument'), node = await cdp('DOM.querySelector', { nodeId: document.root.nodeId, selector: '#image-file' });
@@ -59,6 +60,7 @@ export async function verifyWebCreationBrowser({ out, cdp, evaluate, click, wait
     await promptField('edit-size', '1024x1024');
     const imageBefore = await evaluate("document.querySelector('#input-preview').src");
     await click('#prompt-editor-open');
+    await check('local editor works with the model controls hidden by default', "document.querySelector('#prompt-editor-model-actions').hidden");
     await click('#prompt-editor-rules > summary');
     await promptField('prompt-editor-suffix', '不要文字。');
     await check('edited rules require a new preview before apply', "document.querySelector('#prompt-editor-apply').disabled");
@@ -257,6 +259,105 @@ export async function verifyWebCreationBrowser({ out, cdp, evaluate, click, wait
     assert.equal(readAllOperations(root)[0].state, 'canceled'); assert.equal(readFlowEvents(root).length, 0);
     await check('stop feedback does not claim remote cancellation or refund', "document.querySelector('#creation-feedback').textContent.includes('远端取消未请求')");
     await capture('creation-stopped');
+
+    const upstreamBodies = [];
+    const textUpstream = http.createServer(async (request, response) => {
+      const buffers = [];
+      for await (const buffer of request) buffers.push(buffer);
+      const body = JSON.parse(Buffer.concat(buffers).toString('utf8'));
+      upstreamBodies.push(body);
+      const suggestions = body.messages[0].content.includes('本次输出协议：可选补充建议');
+      const content = suggestions ? JSON.stringify({ suggestions: [
+        { kind: 'direction', label: '植物图鉴', text: '采用植物图鉴取景。' },
+        { kind: 'direction', label: '雨后特写', text: '采用雨后特写。' },
+        { kind: 'detail', label: '柔光', text: '使用柔和侧光。' }
+      ], questions: [] }) : '加深右侧花瓣，保留原有构图。';
+      response.writeHead(200, { 'Content-Type': 'text/event-stream' });
+      response.end('data: ' + JSON.stringify({ choices: [{ delta: { content }, finish_reason: 'stop' }] }) + '\n\ndata: [DONE]\n\n');
+    });
+    await new Promise(resolve => textUpstream.listen(0, '127.0.0.1', resolve));
+    try {
+      const promptTextConfigPath = path.join(out, 'creation-prompt-text.json');
+      fs.writeFileSync(promptTextConfigPath, JSON.stringify({ version: 1, protocol: 'openai-chat-completions',
+        baseUrl: 'http://127.0.0.1:' + textUpstream.address().port + '/v1', model: 'fixture-text', auth: 'none' }), { mode: 0o600 });
+      await fresh('creation-text-core', {}, { promptTextConfigPath });
+      const prompt = '只把右侧花瓣调深，保留构图。';
+      await input(prompt);
+      await promptField('edit-size', '1024x1024');
+      await dimensions(320, 640);
+      const beforeText = tree(root);
+      await click('#prompt-editor-open');
+      await check('opted-in model actions show the configured model and cost context', "!document.querySelector('#prompt-editor-rewrite').disabled&&document.querySelector('#prompt-editor-model-note').textContent.includes('fixture-text')&&document.querySelector('#prompt-editor-model-note').textContent.includes('费用')");
+      await promptField('prompt-editor-preview', prompt + '画幅 16:9。');
+      await check('an explicit conflicting ratio is a local reminder and preserves the media setting',
+        "!document.querySelector('#prompt-editor-ratio').hidden&&document.querySelector('#edit-size').value==='1024x1024'");
+      await promptField('edit-size', '1664x928');
+      await check('a 16px-aligned resolution matching the prompt aspect ratio does not false-alert',
+        "document.querySelector('#prompt-editor-ratio').hidden");
+      await promptField('edit-size', '1024x1024');
+      await click('#prompt-editor-format');
+      await cdp('Fetch.enable', { patterns: [{ urlPattern: session.origin + '/api/v0/prompt-editor/optimize', requestStage: 'Response' }] });
+      await click('#prompt-editor-rewrite');
+      await wait(() => pausedResponses.length > 0, 'held text rewrite');
+      await promptField('prompt-editor-preview', prompt + '手动保留叶片。');
+      await cdp('Fetch.continueRequest', { requestId: pausedResponses.shift() }); await cdp('Fetch.disable');
+      await wait(() => evaluate("document.querySelector('#prompt-editor-note').textContent.includes('已保留当前编辑')"), 'manual preview revision preserved');
+      await check('late successful model response preserves concurrent manual editing', "document.querySelector('#prompt-editor-preview').value.endsWith('手动保留叶片。')");
+      await click('#prompt-editor-suggest');
+      await wait(() => evaluate("document.querySelectorAll('#prompt-editor-suggestions button').length===3"), 'suggestion cards rendered');
+      const detailCard = '#prompt-editor-suggestions .prompt-editor-change:nth-child(3) button';
+      const detailButton = 'document.querySelector(' + JSON.stringify(detailCard) + ')';
+      await click(detailCard);
+      await check('adopting a detail disables its card until restored',
+        "document.querySelector('#prompt-editor-preview').value.endsWith('使用柔和侧光。')&&document.querySelector('#prompt-editor-suggestions .prompt-editor-change:nth-child(3) button').disabled");
+      await evaluate("[...document.querySelectorAll('#prompt-editor-changes button')].at(-1).click()");
+      await check('restoring an adopted detail unlocks its card again',
+        "!document.querySelector('#prompt-editor-preview').value.includes('使用柔和侧光。')&&!document.querySelector('#prompt-editor-suggestions .prompt-editor-change:nth-child(3) button').disabled");
+      const withoutDetail = prompt + '手动保留叶片。';
+      const withEditedDetail = withoutDetail + '\n\n使用明亮侧光。';
+      await click(detailCard);
+      await promptField('prompt-editor-preview', withEditedDetail);
+      await check('an edited detail offers release', detailButton + ".textContent==='解除细节关联'&&!" + detailButton + '.disabled');
+      await click(detailCard);
+      await check('releasing the detail preserves its hand-edited text',
+        "document.querySelector('#prompt-editor-preview').value===" + JSON.stringify(withEditedDetail)
+        + '&&' + detailButton + ".textContent==='加入预览'&&!" + detailButton + '.disabled');
+      await promptField('prompt-editor-preview', withoutDetail);
+      await click(detailCard);
+      await promptField('prompt-editor-preview', withEditedDetail);
+      await promptField('prompt-editor-preview', withoutDetail);
+      await click(detailCard);
+      await click(detailCard);
+      await check('a deleted hand-edited detail can be adopted again locally',
+        "document.querySelector('#prompt-editor-preview').value.endsWith('使用柔和侧光。')&&" + detailButton + '.disabled');
+      await promptField('prompt-editor-preview', withoutDetail);
+      await click('#prompt-editor-suggestions button');
+      await promptField('prompt-editor-preview', '手改开头。' + await evaluate("document.querySelector('#prompt-editor-preview').value"));
+      await click('#prompt-editor-suggestions .prompt-editor-change:nth-child(2) button');
+      await check('switching direction replaces only the adopted range', "document.querySelector('#prompt-editor-preview').value.startsWith('手改开头。')&&document.querySelector('#prompt-editor-preview').value.endsWith('采用雨后特写。')&&!document.querySelector('#prompt-editor-preview').value.includes('植物图鉴')");
+      await promptField('prompt-editor-preview', (await evaluate("document.querySelector('#prompt-editor-preview').value")).replace('采用雨后特写。', '采用雨后微距特写。'));
+      await check('editing inside an adopted direction locks switching and offers release',
+        "document.querySelector('#prompt-editor-suggestions button').textContent==='解除方向关联'&&document.querySelector('#prompt-editor-suggestions .prompt-editor-change:nth-child(2) button').disabled");
+      await click('#prompt-editor-suggestions button');
+      await check('releasing a hand-edited direction unlocks direction cards while preserving preview text',
+        "document.querySelector('#prompt-editor-preview').value.endsWith('采用雨后微距特写。')&&document.querySelector('#prompt-editor-suggestions button').textContent==='加入预览'&&!document.querySelector('#prompt-editor-suggestions button').disabled");
+      await promptField('prompt-editor-preview', (await evaluate("document.querySelector('#prompt-editor-preview').value")).replace('采用雨后微距特写。', '采用雨后特写。'));
+      assert.equal(await evaluate("document.querySelector('#edit-prompt').value"), prompt);
+      await cdp('Fetch.enable', { patterns: [{ urlPattern: session.origin + '/api/v0/prompt-editor/optimize', requestStage: 'Response' }] });
+      await click('#prompt-editor-rewrite');
+      await wait(() => pausedResponses.length > 0, 'held rewrite for cancellation');
+      await click('#prompt-editor-cancel');
+      pausedResponses.shift(); await cdp('Fetch.disable');
+      await check('cancel preserves the preview and restores the paid actions', "!document.querySelector('#prompt-editor-rewrite').disabled&&document.querySelector('#prompt-editor-preview').value.endsWith('采用雨后特写。')");
+      await click('#prompt-editor-apply');
+      assert((await evaluate("document.querySelector('#edit-prompt').value")).endsWith('采用雨后特写。'));
+      assert.equal(upstreamBodies.length, 3);
+      assert.deepEqual(tree(root), beforeText);
+      await dimensions(1366, 900);
+    } finally {
+      textUpstream.closeAllConnections();
+      await new Promise(resolve => textUpstream.close(resolve));
+    }
     assert.deepEqual(report.browserErrors, []);
     result.status = 'passed'; save();
   } finally { for (const owned of apps) await owned.dispose(); }

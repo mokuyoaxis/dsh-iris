@@ -133,6 +133,8 @@ try {
   assert.deepEqual(tree(dataRoot), before); assert.deepEqual(readFlowEvents(dataRoot), beforeEvents);
   await failure(['api', 'serve', '--data-root', dataRoot, '--token-file', path.join(root, 'duplicate-selection'), '--allow-selection', '--allow-selection'], 2);
   assert.equal(fs.existsSync(path.join(root, 'duplicate-selection')), false);
+  await failure(['web', 'serve', '--data-root', dataRoot, '--prompt-text-config', 'relative-text-config'], 2);
+  await failure(['api', 'serve', '--data-root', dataRoot, '--prompt-text-config', path.join(root, 'ignored-text.json')], 2);
 
   const completed = await app.execute('flow.continue', { run_id: created.run.id });
   const selectionEvents = readFlowEvents(dataRoot);
@@ -160,11 +162,16 @@ try {
   try {
     await local.execute('flow.init', {}); await local.execute('execution.init', {});
     const uploadTokenFile = path.join(root, 'upload-token');
-    const upload = launch(['web', 'serve', '--data-root', newRoot, '--token-file', uploadTokenFile, '--allow-local-writes']);
+    const promptTextConfig = path.join(root, 'prompt-text.json');
+    fs.writeFileSync(promptTextConfig, JSON.stringify({ version: 1, protocol: 'openai-chat-completions',
+      model: 'cli-text-fixture', baseUrl: 'https://must-not-contact.invalid/v1', auth: 'none' }), { mode: 0o600 });
+    const upload = launch(['web', 'serve', '--data-root', newRoot, '--token-file', uploadTokenFile, '--allow-local-writes', '--prompt-text-config', promptTextConfig]);
     const uploadSession = await ready(upload), uploadToken = fs.readFileSync(uploadTokenFile, 'utf8').trim();
     const available = (await query(uploadSession, uploadToken, '/api/v0/session')).body;
     assert(available.operations.includes('images.create')); assert(!available.operations.includes('runs.select'));
     assert.equal(available.connectionManagement, false);
+    assert.deepEqual(available.promptText, { enabled: true, credentialStatus: 'none', model: 'cli-text-fixture',
+      editing: ['rewrite', 'suggestions'], suggestionFormat: 'directions-v1' });
     const imported = await fetch(uploadSession.origin + '/api/v0/images', { method: 'POST', headers: {
       Authorization: 'Bearer ' + uploadToken, 'Content-Type': 'image/png', 'Idempotency-Key': crypto.randomUUID() }, body: FLOW_SOURCE });
     assert.equal(imported.status, 201); await imported.json(); await stop(upload);

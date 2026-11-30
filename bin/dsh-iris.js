@@ -105,6 +105,7 @@ function usage() {
     '  dsh-iris web serve ... --connection-store <private-directory-outside-core> --allow-connection-management [--allow-mcp] [--allow-execution --provider-config <absolute-path>]',
     '  dsh-iris web serve ... --provider-config <private-config> --allow-provider-management [--panel <trusted-panel-manifest.json>]',
     '  dsh-iris api|web serve ... --network-config <private-config> --allow-network-management',
+    '  dsh-iris web serve ... --allow-local-writes --prompt-text-config <absolute-private-path>',
     '  dsh-iris api|web serve ... --scheduler-config <absolute-private-json> enables bounded media scheduling (HTTP concurrency <=4, rolling RPS and remote outstanding limits).',
     '    Explicit standard Streamable HTTP endpoint at /mcp; default remains disabled. Uses the existing Core service and user-selected connection tools.',
     '  dsh-iris operation list --data-root <execution-root> [--run-id <run-id>] [--limit <1..30>] [--cursor <operation-id>]',
@@ -508,7 +509,7 @@ async function main(args, providerRegistry) {
     const allowExecution = executionFlags.length === 1, allowLocalWrites = localWriteFlags.length === 1 || allowExecution;
     const allowSelection = selectionFlags.length === 1;
     const allowConnectionManagement = managementFlags.length === 1;
-    const options = flags(rest.filter(value => !['--allow-local-writes', '--allow-execution', '--allow-selection', '--allow-mcp', '--allow-connection-management', '--allow-provider-management', '--allow-network-management', '--browser-no-sandbox'].includes(value)), ['data-root', 'token-file', 'token-dir', 'auth-store', 'provider-config', 'port', 'connections-file', 'connection-store', 'panel', 'plugin-config', 'inbox-dir', 'outbox-dir', 'browser-executable']);
+    const options = flags(rest.filter(value => !['--allow-local-writes', '--allow-execution', '--allow-selection', '--allow-mcp', '--allow-connection-management', '--allow-provider-management', '--allow-network-management', '--browser-no-sandbox'].includes(value)), ['data-root', 'token-file', 'token-dir', 'auth-store', 'provider-config', 'port', 'connections-file', 'connection-store', 'panel', 'plugin-config', 'inbox-dir', 'outbox-dir', 'browser-executable', ...(serveWorkbench ? ['prompt-text-config'] : [])]);
     const suppliedRoot = required(options['data-root'], 'data-root');
     const passwordMode = serveWorkbench && options['token-file'] === undefined && options['token-dir'] === undefined;
     if (!passwordMode && Boolean(options['token-file']) === Boolean(options['token-dir'])) throw new CliUsageError('请选择且只选择 --token-file 或 --token-dir');
@@ -517,6 +518,7 @@ async function main(args, providerRegistry) {
     if (options['inbox-dir'] !== undefined && !path.isAbsolute(options['inbox-dir'])) throw new CliUsageError('inbox-dir 必须是已存在的绝对目录路径');
     if (options['outbox-dir'] !== undefined && !path.isAbsolute(options['outbox-dir'])) throw new CliUsageError('outbox-dir 必须是已存在的绝对目录路径');
     if (options['browser-executable'] !== undefined && !path.isAbsolute(options['browser-executable'])) throw new CliUsageError('browser-executable 必须是 Chromium 可执行文件的绝对路径');
+    if (options['prompt-text-config'] !== undefined && !path.isAbsolute(options['prompt-text-config'])) throw new CliUsageError('prompt-text-config 必须是绝对路径');
     if (browserNoSandboxFlags.length === 1 && options['browser-executable'] === undefined) throw new CliUsageError('browser-no-sandbox 需要同时明确指定 --browser-executable');
     let tokenFile = options['token-file'];
     if (options.port !== undefined && (!/^\d+$/.test(options.port) || Number(options.port) > 65535)) throw new CliUsageError('port 必须是 0–65535 的整数');
@@ -528,6 +530,7 @@ async function main(args, providerRegistry) {
     if (options['token-dir']) checkLocalApiTokenDirectory(options['token-dir'], dataRoot);
     return withCliLaunch(options['plugin-config'], { serveWorkbench, panelManifestPath: options.panel }, async (launch, ownApi) => {
       const api = createLocalReadApi({ dataRoot, providerConfigPath: options['provider-config'], allowLocalWrites, serveWorkbench,
+        promptTextConfigPath: options['prompt-text-config'],
         ...(cliNetworkConfigPath || cliScheduler ? { networkConfigPath: cliNetworkConfigPath,
           networkManager: cliNetworkManager ||= createProviderNetworkManager({ networkConfigPath: cliNetworkConfigPath, scheduler: cliScheduler }), scheduler: cliScheduler } : {}),
         ...(passwordMode ? { workbenchAuth: { directory: authDirectory } } : {}),
