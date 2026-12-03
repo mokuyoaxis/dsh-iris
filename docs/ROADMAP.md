@@ -4,7 +4,7 @@ Iris 的定位是本地优先、Agent 可控的多模态创作工作区：让用
 
 ## 当前状态
 
-**Iris 0.3.4** 完善了提示词编辑与可选文本模型能力（发布说明见 [0.3.4 发行说明](releases/0.3.4.md)、[0.3.3 发行说明](releases/0.3.3.md)、[0.3.2 历史发行](releases/0.3.2.md)、[0.3.1 历史发行](releases/0.3.1.md) 与 [0.3.0 历史发行](releases/0.3.0.md)，范围定义见 [支持范围](BETA_SCOPE.md)，升级指引见 [升级指南](UPGRADING_0.3.md)，历史版本对照保留于 [0.2.7 发行说明](releases/0.2.7.md)）。它以单个 npm 包 `@mokuyoaxis/dsh-iris` 同时提供 **独立 Core Web 工作台**、**通用 MCP（stdio / Streamable HTTP）**、**Headless CLI** 与 **DSH 原生插件**：
+**Iris 0.3.5** 升级了 Core Web 作品库的跨页查找能力（发布说明见 [0.3.5 发行说明](releases/0.3.5.md)、[0.3.4 发行说明](releases/0.3.4.md)、[0.3.3 发行说明](releases/0.3.3.md)、[0.3.2 历史发行](releases/0.3.2.md)、[0.3.1 历史发行](releases/0.3.1.md) 与 [0.3.0 历史发行](releases/0.3.0.md)，范围定义见 [支持范围](BETA_SCOPE.md)，升级指引见 [升级指南](UPGRADING_0.3.md)，历史版本对照保留于 [0.2.7 发行说明](releases/0.2.7.md)）。它以单个 npm 包 `@mokuyoaxis/dsh-iris` 同时提供 **独立 Core Web 工作台**、**通用 MCP（stdio / Streamable HTTP）**、**Headless CLI** 与 **DSH 原生插件**：
 
 - **全链路媒体与视觉能力**：覆盖图片生成、持久图片导入与 Artifact 改图（含模型级图片协议与 DashScope 原生 Qwen 改图）、ComfyUI 工作流与开放标量参数、视频（t2v/i2v/S2V 及工作台本地抽帧）、TTS 语音合成、音频转写、音乐生成，以及看图问答、长图 OCR（含已完成真机复测的保守跨块边界去重 `boundary-overlap/v0`）、目标定位（含工作台 EXIF 精确 SVG 叠框与零计费一键裁剪）与视频多模态摘要（含工作台抽帧创建）。
 - **模型池、凭据与网络/调度治理**：六类功能支持自动池、手动有序名单或停用（宿主默认视觉与新发现目录模型均需显式确认）；支持 DSH 连接引用与环境变量凭据引用（`apiKeyEnv`）、HTTP(S) 代理节点/有序出口池/供应商绑定、进程内网络 Doctor、有界并发调度及六色能力健康光谱。
@@ -16,7 +16,7 @@ Iris 的定位是本地优先、Agent 可控的多模态创作工作区：让用
 0.3 体系围绕独立工作台、通用 MCP 与显式插件契约持续演进：
 
 - **最小插件契约与多模态生态就绪**：0.3 线提供 [Core 插件贡献契约 v0](PLUGINS.md)、Provider 工厂上下文 v1（含 `supportsVideoMode` / `modelParameters` 与多模态 `ProviderMediaInput`）、统一能力目录、多模态业务输入/产出（`artifactInputTypes` / `artifactOutputKinds` / `artifact.lineage`）、宿主托管 Schema 自动表单（零前端代码即可在「本地工具 → 扩展业务」运行）以及工作台组合挂载（页面、设置、预览器及 `context.host` 导航联动）。内置[多图对照板](CONTACT_SHEET.md)及两套独立起手模板已打通持久 Operation、原 UUID 恢复、Web 选择、MCP 调用与包外归档消费。当前冻结[最小兼容面](BETA_SCOPE.md#最小插件兼容面)，完整 SDK 与分发体验将根据实际插件开发者反馈继续演进。
-- **工作台与通用 MCP 覆盖深化**：[Core 工作台](LOCAL_WEB.md)与[通用 MCP](MCP.md) 已在 v1–v5 执行根上打通改图、文生图/ComfyUI、TTS/转写、[持久音乐生成](MUSIC.md)（`music/v0` 及 `retried-from` 重试血缘）、[三类视频流程](VIDEO_FLOWS.md)（文生/图生/数字人视频、首帧与音频预览、本地抽帧/一键取尾帧及跨模式接续草稿）、[视觉流程](VISION_FLOWS.md)（看图问答、长图 OCR 及保守去重 `boundary-overlap/v0`、视觉定位 `vision-locate`、多模态摘要 `media-summarize`）、零计费本地工具（工作台独立面板含 EXIF 裁剪、双图热力图、本地 `ffmpeg` 音视频合轨、HTML 沙箱截图与宿主插件自动表单；MCP `local-media` 含 `iris_core_mux_video_audio` / `html-render`）、只读作品/流程血缘视图与一键复制 ID、作品库快速筛选、只读收件目录（`--inbox-dir` / `inbox`）、显式 MCP 作品选择（`iris_core_select_run`）以及受控出件目录（`--outbox-dir` / `outbox`、Web 内联落盘与总览出件列表），并配套 8 种主流客户端预设、连接配置自检与连接专属 Skill。
+- **工作台与通用 MCP 覆盖深化**：[Core 工作台](LOCAL_WEB.md)与[通用 MCP](MCP.md) 已在 v1–v5 执行根上打通改图、文生图/ComfyUI、TTS/转写、[持久音乐生成](MUSIC.md)（`music/v0` 及 `retried-from` 重试血缘）、[三类视频流程](VIDEO_FLOWS.md)（文生/图生/数字人视频、首帧与音频预览、本地抽帧/一键取尾帧及跨模式接续草稿）、[视觉流程](VISION_FLOWS.md)（看图问答、长图 OCR 及保守去重 `boundary-overlap/v0`、视觉定位 `vision-locate`、多模态摘要 `media-summarize`）、零计费本地工具（工作台独立面板含 EXIF 裁剪、双图热力图、本地 `ffmpeg` 音视频合轨、HTML 沙箱截图与宿主插件自动表单；MCP `local-media` 含 `iris_core_mux_video_audio` / `html-render`）、只读作品/流程血缘视图与一键复制 ID、作品库当前类别跨页搜索（0.3.5）、只读收件目录（`--inbox-dir` / `inbox`）、显式 MCP 作品选择（`iris_core_select_run`）以及受控出件目录（`--outbox-dir` / `outbox`、Web 内联落盘与总览出件列表），并配套 8 种主流客户端预设、连接配置自检与连接专属 Skill。
 - **下一阶段评估重点**：
   - **真实硬件、宿主与作品整理**：分开补充真实 ComfyUI GPU 推理、原生 Windows/WSL 完整 DSH 宿主装载与更多外部 MCP 客户端端到端证据，并按需求评估收藏、标签与可恢复归档。
 
@@ -26,7 +26,7 @@ Iris 的定位是本地优先、Agent 可控的多模态创作工作区：让用
 
 - **创作体验进阶**：在现有零计费本地工具面板与视觉定位/摘要基础上，待更多上游接口成熟后探索多版本选择、局部重绘（mask）、多参考图与连续多轮编辑。
 - **更多协议与音视频衔接**：按实际需求评估原生 Gemini、Fal、Replicate 等协议适配，并在现有视频抽帧/尾帧、数字人与本地音视频合轨基础上继续丰富多步骤创作编排（详见 [视频流程](VIDEO_FLOWS.md) 与 [音乐生成](MUSIC.md)）。
-- **作品库组织与维护**：在现有分页、快速筛选与批量 ZIP 导出基础上，增加收藏、标签与跨页搜索能力；在现有可恢复隔离/恢复基础上开放经确认的永久 `purge` 清理（见 [CLI 管理](CLI_MANAGEMENT.md) 与 [工作台作品管理](WORKBENCH_ARTIFACTS.md)）。
+- **作品库组织与维护**：在现有分页、当前类别跨页搜索（0.3.5）与批量 ZIP 导出基础上，按实际使用反馈评估跨类别检索、收藏与标签能力；在现有可恢复隔离/恢复基础上开放经确认的永久 `purge` 清理（见 [CLI 管理](CLI_MANAGEMENT.md) 与 [工作台作品管理](WORKBENCH_ARTIFACTS.md)）。
 - **提示词扩展入口**：在 0.3.4 已落地的独立 `TextModelPort v0`（`--prompt-text-config`）与 Core Web 图片草稿提示词编辑基础上，后续按实际需求评估扩展至视频/音乐草稿、Headless CLI `prompt.optimize` 命令与 MCP 提示词入口。
 - **成本提示与配额管理**：在有可靠价格数据源的前提下提供成本与策略参考，并探索可选的磁盘空间占用提示与目录新模型显式跟随策略。
 

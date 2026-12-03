@@ -1,4 +1,4 @@
-# 本地 Core 工作台（0.3.3）
+# 本地 Core 工作台（0.3.5）
 
 Iris 的独立 Web 工作台（`web serve`）基于[本地 API](LOCAL_API.md) 构建，无需启动 DSH，即可在浏览器中完成模型服务管理、媒体创作、作品管理、网络配置与 MCP 客户端授权。
 
@@ -53,7 +53,7 @@ npx dsh-iris flow list --data-root /absolute/path/to/flow-root
 npx dsh-iris web serve --data-root /absolute/path/to/flow-root --port 4173
 ```
 
-> 本地项目安装 `@mokuyoaxis/dsh-iris@0.3.4` 时，`dsh-iris` 不会自动加入全局 `PATH`，请使用 `npx dsh-iris ...`；若从已执行 `npm ci` 的源码仓库运行，请将 `npx dsh-iris` 替换为 `node bin/dsh-iris.js`。
+> 本地项目安装 `@mokuyoaxis/dsh-iris@0.3.5` 时，`dsh-iris` 不会自动加入全局 `PATH`，请使用 `npx dsh-iris ...`；若从已执行 `npm ci` 的源码仓库运行，请将 `npx dsh-iris` 替换为 `node bin/dsh-iris.js`。
 
 服务默认仅监听 `127.0.0.1`（不指定 `--port` 时使用随机端口），请在浏览器中打开终端输出的完整地址。
 

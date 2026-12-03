@@ -6,6 +6,14 @@
 
 （尚无未发布变更）
 
+## [0.3.5] - 2026-12-03
+
+**Iris 0.3.5** 将独立 Core Web 作品库筛选升级为仅限工作台所有者的服务端跨页查找（`GET /api/v0/runs?q=...`），优化流程列表读取并修复移动端图片作品库工具栏换行；零新增生产依赖、零数据根格式变更、零 CLI 参数变更、既有 MCP 连接不扩权（Core 数据根可安全就地回退至 0.3.4）。完整说明见[发行说明](docs/releases/0.3.5.md)，升级参考见[升级指南](docs/UPGRADING_0.3.md)。
+
+- 新增 Core Web 作品库服务端跨页查找（`GET /api/v0/runs?q=...`、`lib/local-api.js`、`lib/web/gallery.js`、`lib/web/index.html`）：仅工作台所有者可用（受限 MCP/桥接连接返回 `403 IRIS_CONNECTION_CAPABILITY_DENIED`，未认证返回 `401`），`q` 上限 128 个 UTF-16 代码单元且拒绝重复参数；在当前类别（`kind`）内按去除首尾空白、不区分大小写的子串匹配流程 ID、配方、模型标识、流程类型与卡片徽标词（含 `T2V`/`I2V`/`S2V`/`VOICE`/`MUSIC`）及摘要关联作品 ID（`source`/`sources`/`output`/`selection`），不搜索私有 Prompt、不打开媒体对象字节、零落盘且零供应商调用；服务端先按可见范围、类别与关键词过滤后计算 `counts`（`all`/`selected`/`unselected`），再应用选择筛选与 `createdAt`+`id` 稳定游标分页；前端采用 200 ms 防抖（清空立即重查）、输入法组合态保护、单调票据 + `AbortController` 迟到响应隔离与详情往返查询保留（断开连接时清空）。
+- 优化流程列表扫描与窄屏布局（`lib/flow-store.js`、`lib/web/styles.css`）：`listFlowRuns()` 合并单次扫描中的执行根版本检查并复用已校验的 `runs` 目录路径，减少冗余目录 `lstatSync`（单文件 `lstatSync` 与完整结构/摘要校验保持不变，不建立持久索引）；为 `.gallery-toolbar` 与 `#gallery-filters` 增加 `flex-wrap: wrap` 并调整窄屏 `.gallery-search` 弹性宽度，修复 320 px / 390 px 图片作品库工具栏溢出问题。
+- 文档同步与测试维护：同步 [本地 API 契约](docs/LOCAL_API_CONTRACT.md)、[Core 工作台](docs/LOCAL_WEB.md)、[支持范围](docs/BETA_SCOPE.md)、[升级指南](docs/UPGRADING_0.3.md) 与 [DSH 兼容矩阵](docs/DSH_COMPATIBILITY.md) 并清理遗留 `0.3.3` 文案；新增 `tests/gallery-search-api.mjs` 回归并在 Chromium `v033` 浏览器探针补齐 320 px / 390 px 图片页布局与跨页搜索/迟到响应隔离验证；将 `tests/vision-artifacts.mjs` 调整为串行异步 `execFile` 并记录阶段耗时与子进程 PID 诊断。
+
 ## [0.3.4] - 2026-11-30
 
 **Iris 0.3.4** 围绕提示词编辑与优化体验完成 DSH 与独立 Core Web 双端升级：默认段落整理下沉为零模型调用、可逐字节还原的本地排版，对照升级为有界 Myers 逐处审阅与单处恢复，DSH 接入原稿直接提建议与 `directions-v1` 方向/细节卡，Core Web 图片草稿补齐本地提示词编辑器及显式 `--prompt-text-config` 独立文本模型路由；零新增生产依赖、零数据根格式变更、既有 MCP 连接不扩权（Core 数据根可安全就地回退至 0.3.3，若启用了文本模型须先从启动命令或服务脚本移除 `--prompt-text-config`）。完整说明见[发行说明](docs/releases/0.3.4.md)，升级参考见[升级指南](docs/UPGRADING_0.3.md)。
@@ -613,7 +621,8 @@ Iris 0.2.0 要求 Node.js ≥ 22.0.0，DSH 插件仅支持 `0.2.0-rc.2`；旧宿
 - 上传采用流式限额、临时 `.part` 文件和原子落盘，失败时会清理未完成文件。
 - 修改状态的路由拒绝明确的跨站请求，媒体文件继续使用随机能力令牌访问。
 
-[Unreleased]: https://github.com/mokuyoaxis/dsh-iris/compare/v0.3.4...HEAD
+[Unreleased]: https://github.com/mokuyoaxis/dsh-iris/compare/v0.3.5...HEAD
+[0.3.5]: https://github.com/mokuyoaxis/dsh-iris/compare/v0.3.4...v0.3.5
 [0.3.4]: https://github.com/mokuyoaxis/dsh-iris/compare/v0.3.3...v0.3.4
 [0.3.3]: https://github.com/mokuyoaxis/dsh-iris/compare/v0.3.2...v0.3.3
 [0.3.2]: https://github.com/mokuyoaxis/dsh-iris/compare/v0.3.1...v0.3.2
