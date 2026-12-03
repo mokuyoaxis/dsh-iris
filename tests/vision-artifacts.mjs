@@ -2,10 +2,11 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
-import { spawnSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import sharp from 'sharp';
 import { useTempDshHome } from './test-env.js';
+import { createTestStages } from './fixtures/test-stages.mjs';
 import { createCoreRuntime } from '../lib/core-runtime.js';
 import { createCoreArtifact, readCoreArtifactBytes } from '../lib/core-artifacts.js';
 import { createCommandService } from '../lib/command-service.js';
@@ -33,18 +34,33 @@ config.setAssignmentOrder('vision', [provider.id + '::vision']);
 const configBefore = fs.readFileSync(providerFile);
 const reset = extra => fs.writeFileSync(stateFile, JSON.stringify({ submit: 0, poll: 0, download: 0, tasks: {}, ...extra }));
 const state = () => JSON.parse(fs.readFileSync(stateFile, 'utf8'));
+const { mark } = createTestStages('vision-artifacts-cli');
+const cliTimeoutMs = 15000;
 let checks = 0;
-function cli(command, input, flags = [], expected = 0) {
-  const result = spawnSync(process.execPath, ['bin/dsh-iris.js', 'vision', command, '--provider-config', providerFile,
-    '--input', JSON.stringify(input), ...flags], { cwd: repo, encoding: 'utf8', timeout: 15000, shell: false,
-    env: { ...process.env, DSH_HOME: path.join(root, 'unused-dsh'),
-      NODE_OPTIONS: '--import=' + pathToFileURL(path.join(repo, 'tests/fixtures/headless-vision-fetch.mjs')).href,
-      IRIS_ASYNC_FIXTURE_STATE: stateFile } });
-  assert.ifError(result.error); assert.equal(result.status, expected, result.stderr + result.stdout);
-  assert(!result.stdout.includes(root) && !result.stderr.includes(root));
-  assert(!result.stdout.includes('fixture-key') && !result.stderr.includes('fixture-key'));
+async function cli(scenario, command, input, flags = [], expected = 0) {
+  const began = performance.now(), id = checks + 1;
+  const { error, stdout, stderr, childPid } = await new Promise(resolve => {
+    const child = execFile(process.execPath, ['bin/dsh-iris.js', 'vision', command, '--provider-config', providerFile,
+      '--input', JSON.stringify(input), ...flags], { cwd: repo, encoding: 'utf8', timeout: cliTimeoutMs, shell: false,
+      env: { ...process.env, DSH_HOME: path.join(root, 'unused-dsh'),
+        NODE_OPTIONS: '--import=' + pathToFileURL(path.join(repo, 'tests/fixtures/headless-vision-fetch.mjs')).href,
+        IRIS_ASYNC_FIXTURE_STATE: stateFile } }, (error, stdout, stderr) => {
+      resolve({ error, stdout, stderr, childPid: child.pid });
+    });
+    mark('cli-start', { id, scenario, command, childPid: child.pid ?? null, timeoutMs: cliTimeoutMs });
+  });
+  // execFile reports normal nonzero exits as errors too. Several cases expect one.
+  const status = !error ? 0 : Number.isInteger(error.code) ? error.code : null;
+  const signal = error?.signal ?? null, errorCode = typeof error?.code === 'string' ? error.code : null;
+  const timedOut = Boolean(error?.killed && signal === 'SIGTERM' && error.code === null);
+  mark('cli-close', { id, scenario, command, childPid: childPid ?? null,
+    elapsedMs: Math.round(performance.now() - began), status, signal, errorCode, timedOut });
+  assert.notEqual(status, null, `Vision CLI ${command} (${scenario}): ${timedOut ? 'ETIMEDOUT' : errorCode ?? signal}`);
+  assert(!stdout.includes(root) && !stderr.includes(root));
+  assert(!stdout.includes('fixture-key') && !stderr.includes('fixture-key'));
+  assert.equal(status, expected, stderr + stdout);
   assert(!fs.existsSync(path.join(root, 'unused-dsh'))); assert.deepEqual(fs.readFileSync(providerFile), configBefore);
-  checks++; return result;
+  checks++; return { stdout, stderr };
 }
 const rootArgs = ['--data-root', dataRoot];
 const writer = createCoreRuntime({ dataRoot, mode: 'writer' }); writer.start();
@@ -94,48 +110,63 @@ try {
   const before = snapshot(dataRoot);
   reset();
   const output = path.join(root, 'look.json');
-  const looked = JSON.parse(cli('look', { artifact_id: original.id }, [...rootArgs, '--model-ref', provider.id + '::vision', '--output', output]).stdout);
+  const looked = JSON.parse((await cli('original Artifact with output file', 'look', { artifact_id: original.id },
+    [...rootArgs, '--model-ref', provider.id + '::vision', '--output', output])).stdout);
   assert.equal(looked.artifactId, original.id); assert.equal(looked.modelRef, provider.id + '::vision');
   assert.equal(looked.selectionReason, 'explicit'); assert.deepEqual(JSON.parse(fs.readFileSync(output)), looked);
   assert.equal(state().vision.length, 1); assert.equal(state().vision[0].imageSha256, hash(bytes));
   for (const artifact of images.slice(1)) {
     reset();
-    const result = JSON.parse(cli('look', { artifact_id: artifact.id }, rootArgs).stdout);
+    const result = JSON.parse((await cli(`${artifact.kind} ${artifact.mediaType} Artifact`, 'look', { artifact_id: artifact.id }, rootArgs)).stdout);
     assert.equal(result.artifactId, artifact.id);
     assert.equal(state().vision[0].mediaType, artifact.mediaType);
     assert.equal(state().vision[0].imageSha256, artifact.digest.value);
   }
   reset();
-  const located = JSON.parse(cli('locate', { artifact_id: original.id, target: '红色' }, rootArgs).stdout);
+  const located = JSON.parse((await cli('original Artifact with match', 'locate', { artifact_id: original.id, target: '红色' }, rootArgs)).stdout);
   assert.equal(located.artifactId, original.id); assert.equal(located.width, 128); assert.equal(located.height, 300);
   assert.deepEqual(located.bbox, { found: true, x1: 1, y1: 2, x2: 20, y2: 25 });
   assert.equal(state().vision[0].imageSha256, hash(bytes), '定位读取真实图片尺寸，不信任生成记录的尺寸提示');
   reset({ responses: ['{"found":false}'] });
-  const absent = JSON.parse(cli('locate', { artifact_id: cropped.id, target: '不存在' }, rootArgs).stdout);
+  const absent = JSON.parse((await cli('cropped Artifact without match', 'locate', { artifact_id: cropped.id, target: '不存在' }, rootArgs)).stdout);
   assert.equal(absent.artifactId, cropped.id); assert.deepEqual(absent.bbox, { found: false });
   const ocrInput = { artifact_id: html.id, chunk_height: 100, overlap: 0 };
   reset({ responses: ['一', '二', '三'] });
-  const ocr = JSON.parse(cli('ocr', ocrInput, rootArgs).stdout);
+  const ocr = JSON.parse((await cli('all Artifact chunks', 'ocr', ocrInput, rootArgs)).stdout);
   assert.equal(ocr.artifactId, html.id); assert.equal(ocr.totalChunks, 3); assert.equal(ocr.status, 'complete');
   for (let i = 0; i < 3; i++) {
     const chunk = await sharp(bytes).extract({ left: 0, top: i * 100, width: 128, height: 100 }).png().toBuffer();
     assert.equal(state().vision[i].imageSha256, hash(chunk));
   }
   reset();
-  const partial = JSON.parse(cli('ocr', { ...ocrInput, max_invocations: 1 }, rootArgs, 1).stdout);
+  const partial = JSON.parse((await cli('Artifact OCR with one invocation', 'ocr', { ...ocrInput, max_invocations: 1 }, rootArgs, 1)).stdout);
   assert.equal(partial.artifactId, html.id); assert.equal(partial.status, 'partial'); assert.equal(state().vision.length, 1);
 
+  const invalidInputs = [
+    ['missing image input', {}],
+    ['invalid Artifact ID', { artifact_id: 'bad-id' }],
+    ['conflicting image inputs', { artifact_id: original.id, image_path: file }],
+    ['non-image Artifact', { artifact_id: nonImage.id }],
+    ['corrupt Artifact', { artifact_id: corrupt.id }],
+    ['oversized Artifact', { artifact_id: oversized.id }],
+    ['missing Artifact', { artifact_id: 'artifact_' + '0'.repeat(24) }]
+  ];
   for (const command of ['look', 'locate', 'ocr']) {
-    for (const badInput of [{}, { artifact_id: 'bad-id' }, { artifact_id: original.id, image_path: file },
-      { artifact_id: nonImage.id }, { artifact_id: corrupt.id }, { artifact_id: oversized.id }, { artifact_id: 'artifact_' + '0'.repeat(24) }]) {
-      reset(); cli(command, { ...badInput, ...(command === 'locate' ? { target: '区域' } : {}) }, rootArgs, 1); assert(!state().vision);
+    for (const [scenario, badInput] of invalidInputs) {
+      reset();
+      await cli(scenario, command, { ...badInput, ...(command === 'locate' ? { target: '区域' } : {}) }, rootArgs, 1);
+      assert(!state().vision);
     }
-    reset(); cli(command, { artifact_id: original.id, ...(command === 'locate' ? { target: '区域' } : {}) }, [], 2); assert(!state().vision);
+    reset();
+    await cli('missing data root argument', command, { artifact_id: original.id, ...(command === 'locate' ? { target: '区域' } : {}) }, [], 2);
+    assert(!state().vision);
   }
   const missingRoot = path.join(root, 'missing-core'); reset();
-  cli('look', { artifact_id: original.id }, ['--data-root', missingRoot], 1); assert(!fs.existsSync(missingRoot)); assert(!state().vision);
+  await cli('absent data root', 'look', { artifact_id: original.id }, ['--data-root', missingRoot], 1);
+  assert(!fs.existsSync(missingRoot)); assert(!state().vision);
   reset({ mode: 'hang' });
-  assert(cli('look', { artifact_id: original.id }, [...rootArgs, '--timeout-ms', '1000'], 1).stderr.includes('IRIS_MODEL_TIMEOUT'));
+  const timeout = await cli('model timeout', 'look', { artifact_id: original.id }, [...rootArgs, '--timeout-ms', '1000'], 1);
+  assert(timeout.stderr.includes('IRIS_MODEL_TIMEOUT'));
   assert.equal(state().visionAborted, true); assert.equal(state().vision.length, 1);
   assert.deepEqual(snapshot(dataRoot), before, '跨进程图片 reader 与另一 writer 共存，成功/失败/超时均不改 Core');
 
@@ -187,7 +218,7 @@ try {
   assert.deepEqual(snapshot(dataRoot), before); assert.deepEqual(fs.readFileSync(path.join(config.irisHome(), 'tasks.json')), legacyBefore);
   fs.renameSync(file + '.unavailable', file);
   for (const command of ['look', 'locate', 'ocr']) {
-    reset(); cli(command, { image_path: file, ...(command === 'locate' ? { target: '红色' } : {}) });
+    reset(); await cli('image file input', command, { image_path: file, ...(command === 'locate' ? { target: '红色' } : {}) });
   }
   assert.deepEqual(snapshot(dataRoot), before);
   assert.deepEqual(readCoreArtifactBytes(dataRoot, html.id).bytes, bytes);
