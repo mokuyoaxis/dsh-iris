@@ -6,6 +6,7 @@ import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { createApplicationRuntime } from '../../lib/application-runtime.js';
 import { createCoreArtifact } from '../../lib/core-artifacts.js';
+import { commitFlowCreation, prepareFlowCreation } from '../../lib/flow-store.js';
 import { writeLocalApiTokenFile } from '../../lib/local-api.js';
 import { ffmpegAvailable } from '../../lib/media-probe.js';
 import { definePlugin, createCorePluginRegistry } from '../../lib/plugins.js';
@@ -183,6 +184,76 @@ export async function verifyV033Browser({ out, cdp, evaluate, click, wait, choos
     await click('#start-edit');
     await status('音乐已就绪');
     assert.equal(musicCalls, 2);
+    const musicId = await evaluate('location.hash.slice(1)');
+    const { run: music } = await app.execute('flow.inspect', { run_id: musicId });
+    const input = { model_ref: music.input.model_ref, prompt: music.input.prompt };
+    await app.run('writer', rt => rt.run('execute', ({ dataRoot }) => {
+      for (let i = 0; i < 41; i++) {
+        const intent = prepareFlowCreation({ recipe: music.recipe, providerBinding: music.providerBinding, input });
+        intent.createdAt = new Date(Date.parse(music.createdAt) + 1000 + i).toISOString();
+        commitFlowCreation(dataRoot, intent);
+      }
+    }));
+
+    const cards = "document.querySelectorAll('#gallery-grid .gallery-card')";
+    const galleryIdle = "document.querySelector('#gallery-grid').getAttribute('aria-busy')==='false'";
+    const feedback = "document.querySelector('#gallery-feedback').textContent";
+    const more = "document.querySelector('#gallery-more')";
+    await dimensions(320, 844);
+    await click('#media-tab');
+    await wait(() => evaluate(galleryIdle), 'image gallery loaded at 320px');
+    await measure('v035-gallery-image-320');
+    await dimensions(390, 844);
+    await measure('v035-gallery-image-390');
+    await click('[data-gallery-kind="music"]');
+    await wait(() => evaluate(`${galleryIdle}&&${cards}.length===20&&${feedback}.includes('43')`), 'gallery shows the first 20 of 43 music runs');
+    await check('the target run is beyond the first gallery page', `!document.querySelector('[data-gallery-run="${musicId}"]')`);
+    await field('#gallery-search', music.input.model_ref);
+    await wait(() => evaluate(`${galleryIdle}&&${cards}.length===20&&${feedback}==='找到 43 个流程'`), 'search by model returns paginated music runs');
+    await click('#gallery-more');
+    await wait(() => evaluate(`${galleryIdle}&&${cards}.length===40&&!${more}.hidden`), 'search loads its second page');
+
+    // Hold an old response past the browser's abort to exercise the gallery's own response isolation.
+    await evaluate(`(() => {
+      const fetchPage=window.fetch;
+      window.fetch=(url,options)=>{
+        if (new URL(url,location.origin).searchParams.get('q')!=='obsolete-query-xyz') return fetchPage(url,options);
+        window.obsoleteSearchSignal=options.signal;
+        return new Promise(resolve=>{
+          window.finishObsoleteSearch=()=>{
+            window.fetch=fetchPage;
+            resolve(Response.json({contractVersion:0,counts:{all:0,selected:0,unselected:0},runs:[],total:0,nextCursor:null}));
+          };
+        });
+      };
+    })()`);
+    await field('#gallery-search', 'obsolete-query-xyz');
+    await wait(() => evaluate("typeof window.finishObsoleteSearch==='function'"), 'old query is in flight');
+    await check('a new search hides pagination from the previous query', `${more}.hidden&&${cards}.length===0`);
+    const artifactSearch = music.output.artifactId.toUpperCase();
+    await field('#gallery-search', artifactSearch);
+    await wait(() => evaluate(`${galleryIdle}&&${cards}.length===1&&${feedback}==='找到 1 个流程'`), 'search finds an older run by its output artifact');
+    await check('superseded gallery search is aborted', 'window.obsoleteSearchSignal.aborted');
+    await evaluate(`(async()=>{window.finishObsoleteSearch(); await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));})()`);
+    await check('late search response cannot replace the current results', `${cards}.length===1&&${feedback}==='找到 1 个流程'&&${more}.hidden`);
+    assert.equal(musicCalls, 2, 'gallery search must never call the music provider');
+    await measure('v035-gallery-search-mobile');
+    await click('#gallery-grid .gallery-card button');
+    await status('音乐已就绪');
+    await check('search result opens the original music run', `location.hash.slice(1)===${JSON.stringify(musicId)}`);
+    await click('#media-tab');
+    await wait(() => evaluate(`${galleryIdle}&&${cards}.length===1&&document.querySelector('#gallery-search').value===${JSON.stringify(artifactSearch)}`), 'gallery preserves search on return from the run');
+    await field('#gallery-search', 'no-such-model-xyz');
+    await wait(() => evaluate(`${galleryIdle}&&${feedback}==='找到 0 个流程'`), 'unmatched query completes');
+    await check('zero results show the gallery empty state', `${cards}.length===0&&!document.querySelector('#gallery-empty').hidden`);
+    await field('#gallery-search', '');
+    await wait(() => evaluate(`${galleryIdle}&&${cards}.length===20&&${feedback}.includes('43')`), 'clearing search restores the unfiltered first page');
+    await field('#gallery-search', artifactSearch);
+    await wait(() => evaluate(`${galleryIdle}&&${cards}.length===1&&${feedback}==='找到 1 个流程'`), 'reopen music output from search');
+    await click('#gallery-grid .gallery-card button');
+    await status('音乐已就绪');
+    await dimensions(1366, 900);
+
     await wait(() => evaluate("!document.querySelector('#audio-output-result').hidden&&document.querySelector('#output-audio').src.startsWith('blob:')"), 'music audio preview loaded');
     await click('#run-lineage > summary');
     await wait(() => evaluate(`document.querySelector('#run-lineage-body').textContent.includes(${JSON.stringify(failedRunId)})&&document.querySelector('#run-lineage-body').textContent.includes('重试自')`), 'music retried-from lineage displayed');
@@ -201,16 +272,6 @@ export async function verifyV033Browser({ out, cdp, evaluate, click, wait, choos
     await check('music run exposes cross-mode handoff buttons for s2v and mux', "!document.querySelector('#reuse-audio-s2v').hidden&&!document.querySelector('#reuse-audio-mux').hidden");
     await click('#reuse-audio-s2v');
     await wait(() => evaluate("document.querySelector('[data-creation-mode=\"video-s2v\"]').getAttribute('aria-pressed')==='true'&&document.querySelector('#audio-file-name').textContent.includes('生成音乐')"), 'music handoff opens s2v draft with audio prefilled');
-
-    // Verify Gallery quick search filter on music runs
-    await click('#media-tab');
-    await wait(() => evaluate("!document.querySelector('#gallery-panel').hidden"), 'gallery panel visible');
-    await click('[data-gallery-kind="music"]');
-    await wait(() => evaluate("document.querySelectorAll('#gallery-grid .gallery-card').length>=2"), 'gallery loaded music cards');
-    await field('#gallery-search', 'no-such-model-xyz');
-    await check('gallery quick search filters cards client-side', "[...document.querySelectorAll('#gallery-grid .gallery-card')].every(c=>c.hidden)&&!document.querySelector('#gallery-empty').hidden");
-    await field('#gallery-search', '');
-    await click('#studio-tab');
 
     // Also verify Issue #4 in real Chromium: unknown acceptance music run carries duplicate-billing warning into the retry draft!
     musicMode = 'drop';

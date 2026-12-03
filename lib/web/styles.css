@@ -351,7 +351,7 @@ dt { color:var(--muted); } dd { margin:0; overflow-wrap:anywhere; } .run-details
 .overlay-stage img { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; }
 #overlay-output { clip-path:inset(0 0 0 var(--split,50%)); }
 .overlay-view label { display:flex; gap:12px; align-items:center; font-size:12px; padding:12px 0 0; } #compare-split { min-width:0; flex:1; min-height:32px; }
-.gallery-toolbar { display:flex; gap:10px; align-items:center; justify-content:space-between; margin-bottom:15px; }
+.gallery-toolbar { display:flex; flex-wrap:wrap; gap:10px; align-items:center; justify-content:space-between; margin-bottom:15px; }
 .gallery-filters span { font-size:12px; }
 .gallery-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:18px; }
 .gallery-card { display:block; width:100%; text-align:left; padding:0; border:1px solid var(--line); border-radius:12px; overflow:hidden; color:var(--ink); background:var(--panel); box-shadow:0 1px 2px color-mix(in srgb,var(--ink) 4%,transparent); transition:border-color .18s ease,box-shadow .18s ease,transform .16s ease; }
@@ -574,7 +574,7 @@ footer { display:flex; justify-content:space-between; gap:12px; padding:24px 0; 
   .result-actions { flex-wrap:wrap; gap:10px; } .result-actions p { width:100%; } .result-actions button { width:100%; }
   .reuse-actions { gap:3px; } .reuse-actions .quiet { padding-inline:0; }
   .gallery-grid { gap:12px; } .gallery-cover { height:190px; } .gallery-info { padding:10px; }
-  .gallery-toolbar { align-items:start; gap:5px; } #gallery-filters button { padding-inline:8px; }
+  .gallery-toolbar { align-items:center; gap:8px; } #gallery-filters { flex-wrap:wrap; } #gallery-filters button { padding-inline:8px; }
   .management-heading { gap:12px; align-items:flex-start; flex-direction:column; margin-bottom:20px; }
   .management-heading h1 { font-size:22px; } .page-actions { align-self:stretch; justify-content:flex-end; }
   .page-actions button { min-height:44px; } .management-editor { padding:18px 16px; }
@@ -768,6 +768,6 @@ audio { display:block; width:100%; max-width:100%; min-width:0; margin-block:10p
 @media (max-width:640px) {
   .creation-mode-group { align-items:flex-start; flex-direction:column; gap:4px; }
   .tool-mux-options { grid-template-columns:1fr; }
-  .gallery-search { max-width:100%; width:100%; }
+  .gallery-search { flex:1 1 180px; min-width:120px; max-width:100%; }
   .video-source-item audio { width:100%; max-width:100%; }
 }

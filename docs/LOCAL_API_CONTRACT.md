@@ -58,7 +58,7 @@ Bearer、Host/Origin 与 CSP 是不同边界，不能相互替代。静态预览
 | `GET /creation-requests`（0.3 beta） | `kind=image-import/flow-create`、原 UUIDv4 `key` | 仅 owner；默认只读也可核对已有请求，返回 kind/state 与经核验的结果引用或 null，不补写或生成 |
 | `GET /models` | 无 | 返回当前可选的 `modelRef`、显示名和是否支持改图；不会探测 Provider、同步目录或修改用途 |
 | `POST /images`（I4B） | 原始 PNG/JPEG/WebP 字节、匹配的 Content-Type、Idempotency-Key | 本地提交后返回 201 和 Artifact 引用，同 Key 接回返回 200；不接受文件路径、URL、目录或 SVG |
-| `GET /runs` | `cursor`、`limit`，limit 1–30；0.3 beta另有 `selection=all/selected/unselected` | 已有流程摘要，不含 Prompt；只读，不观察远端。先按选择筛选再计算 total/分页，另有 counts 全部/已选/未选计数 |
+| `GET /runs` | `cursor`、`limit`（1–30）、`kind`、`selection=all/selected/unselected`，可选 `q`（仅 owner） | 已有流程摘要。`counts` 反映当前类别和查询的全部／已选／未选计数，`total` 和游标再应用选择筛选 |
 | `POST /runs`（I4B） | `{sourceArtifactId, modelRef, prompt, size?}`、Idempotency-Key | 固定 `image-edit/v0` / `n=1`，只保存输入与身份，零生成请求；本地提交后 201，同 Key 接回 200 |
 | `GET /runs/:id` | 无 | 返回下述 FlowView；只读，不创建 Task、补交付或继续步骤 |
 | `POST /runs/:id/continue`（0.3 beta执行模式） | `{expectedRevision}`、Idempotency-Key | 持久接收后 202，同 Key 200；一次首次提交/观察/补交付/比较，不重提已有 Attempt |
@@ -67,6 +67,8 @@ Bearer、Host/Origin 与 CSP 是不同边界，不能相互替代。静态预览
 | `GET /runs/:id/download` | 无 | 返回已选择图片的原字节及受控附件名；未选择则冲突，不接受服务器输出路径 |
 | `GET /operations/:id`（0.3 beta执行模式） | 无 | 查询持久状态，不能借此继续操作；原 Key 查询和 Run 列表见服务指南 |
 | `POST /operations/:id/cancel`（0.3 beta执行模式） | 空 JSON | 原 ID 幂等停止本地排队/等待，终态落盘后 200；不代表远端已取消或已退款 |
+
+`GET /runs` 的 `q` 上限为 128 个 UTF-16 代码单元。去除首尾空白后，按不区分大小写的子串匹配流程 ID、模型标识、流程类型和摘要中关联的素材、产出及所选作品 ID。空查询等同于普通列表。游标与原类别、选择筛选和查询一同使用。查询仅读取本地流程记录，范围限于上述字段。
 
 上传累积读取限制使用现有 `MAX_IMPORT_IMAGE_BYTES = 20 MiB`，不能只相信 Content-Length；最终交给 `readImportImage({imageBytes}, signal)` 检查实际格式和静态图片要求。连接关闭、超量与解析失败不留下临时可服务文件，不把 filename 当服务器路径。并发上传上限 1，超过返回忙；用户显式重试复用原 Key。
 
