@@ -10,7 +10,7 @@ import { createRootBusyFixture } from './root-busy-fixture.mjs';
 import { inspectCoreWriterLease } from '../../lib/core-runtime.js';
 import { RECOVERY_STORAGE_KEY } from '../../lib/web/recovery.js';
 
-export async function verifySchedulingBrowser({ out, cdp, evaluate, click, wait, report, save, dimensions, measure, capture, restart }) {
+export async function verifySchedulingBrowser({ out, cdp, evaluate, click, wait, report, save, dimensions, measure, capture, restart, pausedResponses }) {
   const result = report.scheduling = { status: 'running', checks: [], actualPaidCalls: 0 };
   const dataRoot = path.join(out, 'scheduling-core'), file = path.join(out, 'scheduling-providers.json');
   const fake = createFakeLifecycleProvider({ id: 'ui' });
@@ -44,12 +44,12 @@ export async function verifySchedulingBrowser({ out, cdp, evaluate, click, wait,
     await cdp('Page.reload');
     await wait(() => evaluate("document.readyState==='complete'&&document.body.classList.contains('connected')&&document.querySelector('#connection')?.hidden===true&&document.querySelector('#workspace')?.hidden===false"), 'queued refresh login retained');
     assert.equal(fake.calls.submit.length, 1); result.checks.push('refresh retains login and does not resume a canceled queue item');
-    await verifyRootBusyBrowser({ out, cdp, evaluate, click, wait, result, save, dimensions, measure, capture, restart });
+    await verifyRootBusyBrowser({ out, cdp, evaluate, click, wait, result, save, dimensions, measure, capture, restart, pausedResponses });
     result.status = 'passed'; save();
   } finally { await app.dispose(); }
 }
 
-async function verifyRootBusyBrowser({ out, cdp, evaluate, click, wait, result, save, dimensions, measure, capture, restart }) {
+async function verifyRootBusyBrowser({ out, cdp, evaluate, click, wait, result, save, dimensions, measure, capture, restart, pausedResponses }) {
   const dataRoot = path.join(out, 'root-busy-core'), file = path.join(out, 'root-busy-providers.json');
   const fixture = imageFlowFixture(dataRoot), app = createApplicationRuntime({ dataRoot, ...fixture });
   const holders = [];
@@ -79,7 +79,16 @@ async function verifyRootBusyBrowser({ out, cdp, evaluate, click, wait, result, 
     assert.equal(fixture.calls.submit.length, 0);
     await dimensions(390); await measure('root-busy-mobile'); await capture('root-busy-mobile');
     result.checks.push('independent writer contention shows the real root wait and original retry on mobile'); save();
-    await cdp('Page.reload'); await wait(loggedIn, 'root-busy reload login'); await wait(blocked, 'root-busy reload status');
+    await cdp('Fetch.enable', { patterns: [{ urlPattern: session.origin + '/api/v0/runs?limit=20', requestStage: 'Response' }] });
+    try {
+      await cdp('Page.reload'); await wait(loggedIn, 'root-busy reload login');
+      await wait(() => pausedResponses.length === 1, 'root-busy history response paused');
+      await wait(blocked, 'root-busy reload status while history response is paused');
+    } finally {
+      const requestId = pausedResponses.shift();
+      if (requestId) await cdp('Fetch.continueRequest', { requestId });
+      await cdp('Fetch.disable');
+    }
     await wait(() => evaluate("!document.querySelector('#retry-operation').disabled"), 'reloaded original retry enabled');
     assert.equal((await journal()).actions.find(action => action.kind === 'continue').key, originalKey);
     assert.equal(fixture.calls.submit.length, 0);
@@ -87,7 +96,7 @@ async function verifyRootBusyBrowser({ out, cdp, evaluate, click, wait, result, 
     await wait(() => evaluate("!document.querySelector('#retry-operation').disabled"), 'blocked replay settles');
     assert.equal(readAllOperations(dataRoot).length, 1); assert.equal(fixture.calls.submit.length, 0);
     assert.equal((await journal()).actions.find(action => action.kind === 'continue').key, originalKey);
-    result.checks.push('refresh and retry under contention preserve the original Key and Operation without generation'); save();
+    result.checks.push('refresh restores the blocked Operation before the history response and retry preserves its original Key without generation'); save();
     await first.release();
     assert.equal(fixture.calls.submit.length, 0);
     await click('#retry-operation');

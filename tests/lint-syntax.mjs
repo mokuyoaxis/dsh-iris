@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
-import { startSyntaxCheck } from '../scripts/lint-syntax.mjs';
+import { resolveLintConcurrency, runSyntaxChecks, startSyntaxCheck } from '../scripts/lint-syntax.mjs';
 import { useTempDshHome } from './test-env.js';
 
 const { root } = useTempDshHome('iris-lint-syntax');
@@ -36,4 +36,58 @@ const overflow = await startSyntaxCheck(valid, { execute(program, _args, options
   return execFile(program, ['--eval', 'process.stdout.write("x".repeat(2*1024*1024))'], options, done);
 } }).completion;
 assert.equal(overflow.errorCode, 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER'); assert.equal(overflow.timedOut, false);
-console.log('PASS async syntax checks: real Node parsing without execution, literal paths, syntax errors, responsive parent, bounded SIGKILL/OS close, startup failure and output limit');
+
+// Bounded concurrency, deterministic ordering, and stop-scheduling on timeout.
+assert.equal(resolveLintConcurrency({ IRIS_LINT_CONCURRENCY: '3' }), 3);
+assert.equal(resolveLintConcurrency({ IRIS_LINT_CONCURRENCY: '8' }), 8);
+const fallback = resolveLintConcurrency({ IRIS_LINT_CONCURRENCY: '0' });
+assert(Number.isInteger(fallback) && fallback >= 1 && fallback <= 4);
+assert.equal(resolveLintConcurrency({ IRIS_LINT_CONCURRENCY: '9' }), fallback);
+assert.equal(resolveLintConcurrency({ IRIS_LINT_CONCURRENCY: 'invalid' }), fallback);
+
+let active = 0, peakActive = 0;
+const delays = [60, 10, 40, 5, 30, 15];
+const batchFiles = delays.map((_, i) => `file-${i + 1}.mjs`);
+const seenEvents = [];
+const ordered = await runSyntaxChecks(batchFiles, {
+  concurrency: 2,
+  onStart({ sequence, file }) { seenEvents.push(`start:${sequence}:${file}`); },
+  startCheck(file) {
+    const idx = batchFiles.indexOf(file);
+    active++;
+    peakActive = Math.max(peakActive, active);
+    return {
+      pid: 1000 + idx,
+      completion: new Promise(resolve => setTimeout(() => {
+        active--;
+        resolve({ pid: 1000 + idx, status: idx === 2 ? 1 : 0, signal: null, stdout: '', stderr: idx === 2 ? 'SyntaxError' : '', timedOut: false });
+      }, delays[idx]))
+    };
+  }
+});
+assert.equal(peakActive, 2, 'worker pool must bound peak concurrency');
+assert.deepEqual(ordered.map(r => r.sequence), [1, 2, 3, 4, 5, 6], 'results must retain original input order');
+assert.deepEqual(ordered.map(r => r.status), [0, 0, 1, 0, 0, 0]);
+assert.equal(seenEvents.length, 6);
+
+let launchedOnTimeout = 0;
+const stopped = await runSyntaxChecks(['a.mjs', 'b.mjs', 'c.mjs', 'd.mjs', 'e.mjs'], {
+  concurrency: 2,
+  startCheck(file) {
+    launchedOnTimeout++;
+    const isSlow = file === 'a.mjs';
+    return {
+      pid: 2000 + launchedOnTimeout,
+      completion: new Promise(resolve => setTimeout(() => {
+        resolve({ pid: 2000 + launchedOnTimeout, status: isSlow ? null : 0, signal: isSlow ? 'SIGKILL' : null,
+          stdout: '', stderr: '', timedOut: isSlow, ...(isSlow ? { errorCode: 'ETIMEDOUT' } : {}) });
+      }, isSlow ? 10 : 40))
+    };
+  }
+});
+assert.equal(launchedOnTimeout, 2, 'timeout must stop scheduling queued files');
+assert.equal(stopped.length, 2);
+assert.equal(stopped[0].timedOut, true);
+assert.deepEqual(await runSyntaxChecks([], { concurrency: 4 }), []);
+
+console.log('PASS async syntax checks: real Node parsing without execution, literal paths, syntax errors, responsive parent, bounded SIGKILL/OS close, startup failure, output limit and bounded concurrency');

@@ -313,7 +313,7 @@ try {
       } });
     assert.deepEqual(report.browserErrors, [], 'password workbench has no browser exceptions or CSP violations');
   } else if (schedulingWorkbench) {
-    await verifySchedulingBrowser({ out, cdp, evaluate, click, wait, report, save, dimensions, measure, capture,
+    await verifySchedulingBrowser({ out, cdp, evaluate, click, wait, report, save, dimensions, measure, capture, pausedResponses,
       restart: async options => {
         const port = Number(new URL(session.origin).port); await api.dispose();
         api = createLocalReadApi({ serveWorkbench: true, ...options }); session = await api.start({ port }); return session;

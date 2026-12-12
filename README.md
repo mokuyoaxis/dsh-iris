@@ -24,7 +24,7 @@ Iris 将媒体模型服务、创作流程与产物管理统一到一个本地工
 围绕同一套 Core 引擎，Iris 提供四种使用方式：**独立 Web 工作台**、**通用 MCP 服务**、**Headless CLI** 以及 **DSH 原生插件**。供应商凭据、任务状态与作品均由 Core 统一托管，客户端按你授予的权限获取能力。
 
 > [!NOTE]
-> 本文面向 **Iris 0.3.5**（[发行说明](docs/releases/0.3.5.md) · [支持范围](docs/BETA_SCOPE.md) · [变更记录](CHANGELOG.md)）。若从旧版本升级，请先阅读[升级指南](docs/UPGRADING_0.3.md)。发布前验证请直接使用源码或本地打包归档。
+> 本文面向 **Iris 0.3.6**（[发行说明](docs/releases/0.3.6.md) · [支持范围](docs/BETA_SCOPE.md) · [变更记录](CHANGELOG.md)）。若从旧版本升级，请先阅读[升级指南](docs/UPGRADING_0.3.md)。发布前验证请直接使用源码或本地打包归档。
 
 | 你想做什么 | 推荐入口 | 说明 |
 |---|---|---|
@@ -51,20 +51,20 @@ Iris 工作台采用明快简洁的界面与浅鸢尾配色，支持明暗主题
 
 - **统一的多模态能力**：覆盖图片生成与编辑、ComfyUI 工作流、文生/图生/数字人视频、持久音乐、语音合成、音频转写、看图问答与长图 OCR，以及裁剪、像素比对、视频抽帧（含尾帧）、音视频合轨和 HTML 截图等零计费本地工具。
 - **按功能编排的模型池**：六类能力支持**自动池**、**手动有序名单**或**停用**。自动池仅纳入经你确认用途且健康的模型，按稳定顺序优先选用；只有在确认请求未被供应商受理时才会切换候选，已有任务始终保留原模型绑定。
-- **可追溯、防重提的创作记录**：Core 持久记录每次 Run、Task、Attempt 与作品（Artifact）关系，并支持只读血缘视图与跨模式一键接续草稿。你可以随时查看原请求、保存图片选择或基于已有作品继续创作；遇到受理状态未知的异常时，Iris 会停下来等待核对，绝不盲目重发计费请求。
+- **可追溯、防重提的创作记录**：Core 持久记录每次 Run、Task、Attempt 与作品（Artifact）关系，并支持只读血缘视图与跨模式一键接续草稿。你可以随时查看原请求、保存图片选择或基于已有作品继续创作；受理未知时，Core 会暂停并等待核对。**音乐生成例外**仅适用于 CLI `run music` 和 DSH 原生音乐工具。收到 HTTP 502 后，默认最多额外生成两次，可能重复计费。设 `retry_502: 0` 可关闭。[工作台与 MCP 音乐流程](docs/MUSIC.md)每个流程最多提交一次。
 - **精细可控的 MCP 授权**：每条 MCP 连接均可独立选择开放的媒体能力、具体工具与操作权限（`read` / `create` / `execute` / `stop`），并通过同一 Core 的 stdio 桥接或 `/mcp` HTTP 端点对外服务。
 - **显式扩展插件**：支持通过插件扩展 Provider 协议、多模态持久业务、宿主托管自动表单、工作台页面、设置表单与作品预览器。随包附带的[多图对照板](docs/CONTACT_SHEET.md)展示了一个端到端的持久插件业务；开发者也可直接从[独立插件模板](docs/PLUGIN_DEVELOPMENT.md)或[万相 Provider 模板](templates/provider-starter/README.md)起步。
 
 ### 当前入口覆盖
 
-| 能力 | DSH / 独立 CLI（0.3.5） | Core Web / MCP（0.3.5） |
+| 能力 | DSH / 独立 CLI（0.3.6） | Core Web / MCP（0.3.6） |
 |---|---|---|
 | 图片生成、导入、编辑与选定 | 可用 | 可用（文生图需支持生成的执行根；支持 Web 与显式授权 MCP `iris_core_select_run` 选择作品） |
 | 语音合成、音频转写 | 可用 | v3 / v4 / v5 数据根可用 |
 | 持久音乐生成（`music/v0`） | 可用 | [v3+ 数据根可用](docs/MUSIC.md)（严格单次提交，支持 `retried-from` 重试血缘；结果可一键接续数字人视频、音视频合轨或转写） |
 | 文生、图生（i2v）与数字人（s2v）视频与抽帧 | 可用 | [v4 / v5 数据根可用](docs/VIDEO_FLOWS.md)（支持首帧/音频预览、均匀抽帧与一键取尾帧 `mode: "last"`、跨模式接续草稿、`T2V`/`I2V`/`S2V` 徽标与 `summarize/v0` 摘要草稿） |
 | 单图看图、长图 OCR、视觉定位与多模态摘要 | 可用 | [v5 数据根可用](docs/VISION_FLOWS.md)（OCR 默认启用保守跨块边界去重 `boundary-overlap/v0` 并已完成 4 POST 真机复测；Web 支持视觉定位 EXIF 叠框/裁剪与视频抽帧摘要创建） |
-| 本地工具、作品检索、收件/出件与只读血缘 | CLI / DSH 可用 | 工作台提供零计费「本地工具」面板（EXIF 裁剪、双图热力图、`ffmpeg` 音视频合轨 `media mux`、显式 `--browser-executable` HTML 截图、宿主托管插件自动表单）、作品库当前类别跨页搜索（0.3.5，仅所有者只读，按流程/关联作品 ID、模型标识与类型匹配）、`--inbox-dir` 导入、`--outbox-dir` 内联出件、只读血缘与一键复制 ID；MCP 支持 `local-media`、`html-render`、`inbox` 与 `outbox` |
+| 本地工具、作品检索、收件/出件与只读血缘 | CLI / DSH 可用 | 工作台提供零计费「本地工具」面板（EXIF 裁剪、双图热力图、`ffmpeg` 音视频合轨 `media mux`、显式 `--browser-executable` HTML 截图、宿主托管插件自动表单）、作品库支持在当前类别或「全部」中跨页查找流程、任务和关联作品 ID、模型标识及类型（仅工作台所有者）、`--inbox-dir` 导入、`--outbox-dir` 内联出件、只读血缘与一键复制 ID；MCP 支持 `local-media`、`html-render`、`inbox` 与 `outbox` |
 | ComfyUI 工作流与开放参数 | 可用（需配置受支持的工作流） | 已实现（真实 GPU 推理待独立验收） |
 | 提示词编辑与优化（0.3.4） | [DSH 泡泡可用](docs/PROMPT_OPTIMIZER.md)（零模型本地排版、逐处对照与单处恢复、原稿直提建议与 `directions-v1` 方向/细节卡、明确改写与前后缀组装） | Core Web 图片生图/改图草稿内置零费用本地编辑器（排版、前后缀组装、逐处恢复与画幅提醒）；所有者可通过 `--prompt-text-config` 显式启用独立文本模型改写与建议（MCP 暂不开放） |
 | 多图对照板插件 | 使用独立 Core 插件入口 | 显式启用后可用（支持工作台「扩展业务」自动表单与独立页面） |
@@ -76,7 +76,7 @@ Iris 工作台采用明快简洁的界面与浅鸢尾配色，支持明暗主题
 为保证数据格式隔离，请为 0.3 工作台指定一个**新的私有目录**（已有旧工作区不会自动迁移；从 0.3.0–0.3.2 升级可直接沿用现有数据根，写入 0.3.3 新配方前请先备份）：
 
 ```bash
-npm install @mokuyoaxis/dsh-iris@0.3.5
+npm install @mokuyoaxis/dsh-iris@0.3.6
 
 IRIS_PREVIEW="$HOME/.iris/preview"
 mkdir -p "$IRIS_PREVIEW"
@@ -106,7 +106,7 @@ npx dsh-iris web serve \
 确认 `dsh --version` 属于[兼容矩阵](docs/DSH_COMPATIBILITY.md)中的 **25 个**受支持准确版本（覆盖 `0.1.2-rc.1` 至 `0.2.2-rc.5`），且环境满足 Node.js ≥22.1.0（DSH `0.2.2-*` 宿主以宿主 Node 要求为准）与 `pnpm`：
 
 ```bash
-dsh plugin --profile web add @mokuyoaxis/dsh-iris@0.3.5
+dsh plugin --profile web add @mokuyoaxis/dsh-iris@0.3.6
 dsh web
 ```
 
@@ -126,7 +126,7 @@ dsh web
 无需 DSH，直接在任意项目中安装使用：
 
 ```bash
-npm install @mokuyoaxis/dsh-iris@0.3.5
+npm install @mokuyoaxis/dsh-iris@0.3.6
 npx dsh-iris --help
 ```
 
@@ -171,7 +171,7 @@ npx dsh-iris --help
 | 工作台与接入 | [工作台登录](docs/WORKBENCH_LOGIN.md) · [Core Web 参考](docs/LOCAL_WEB.md) · [MCP 指南](docs/MCP.md) · [Core Skills](docs/CORE_SKILLS.md) |
 | 模型与业务流程 | [模型服务与健康光谱](docs/PROVIDER_SETTINGS.md) · [提示词优化](docs/PROMPT_OPTIMIZER.md) · [图片与 ComfyUI](docs/IMAGE_GENERATION.md) · [视频流程](docs/VIDEO_FLOWS.md) · [语音与转写](docs/AUDIO_FLOWS.md) · [音乐生成](docs/MUSIC.md) · [视觉与 OCR](docs/VISION_FLOWS.md) · [任务语义](docs/TASK_SEMANTICS.md) |
 | 插件与扩展 | [插件契约](docs/PLUGINS.md) · [启动选择](docs/PLUGIN_STARTUP.md) · [Panel 与外观](docs/PANEL_EXTENSIONS.md) · [多图对照板](docs/CONTACT_SHEET.md) |
-| 版本与架构 | [0.3.5 发行说明](docs/releases/0.3.5.md) · [0.3.4 发行说明](docs/releases/0.3.4.md) · [0.3.3 发行说明](docs/releases/0.3.3.md) · [0.3.2 发行说明](docs/releases/0.3.2.md) · [0.3.1 发行说明](docs/releases/0.3.1.md) · [0.3.0 发行说明](docs/releases/0.3.0.md) · [升级指南](docs/UPGRADING_0.3.md) · [0.2.7 历史发行](docs/releases/0.2.7.md) · [CHANGELOG](CHANGELOG.md) · [ROADMAP](docs/ROADMAP.md) · [架构设计](docs/ARCHITECTURE.md) |
+| 版本与架构 | [0.3.6 发行说明](docs/releases/0.3.6.md) · [0.3.5 发行说明](docs/releases/0.3.5.md) · [0.3.4 发行说明](docs/releases/0.3.4.md) · [0.3.3 发行说明](docs/releases/0.3.3.md) · [0.3.2 发行说明](docs/releases/0.3.2.md) · [0.3.1 发行说明](docs/releases/0.3.1.md) · [0.3.0 发行说明](docs/releases/0.3.0.md) · [升级指南](docs/UPGRADING_0.3.md) · [0.2.7 历史发行](docs/releases/0.2.7.md) · [CHANGELOG](CHANGELOG.md) · [ROADMAP](docs/ROADMAP.md) · [架构设计](docs/ARCHITECTURE.md) |
 
 DSH 随包附带 [`iris-use`](.dsh/skills/iris-use/SKILL.md)、[`iris-compose-media`](.dsh/skills/iris-compose-media/SKILL.md) 与 [`iris-verify-ui`](.dsh/skills/iris-verify-ui/SKILL.md) 三项 Skill。
 

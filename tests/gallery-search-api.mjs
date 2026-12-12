@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createApplicationRuntime } from '../lib/application-runtime.js';
 import { createConnectionPair, readConnectionGrants } from '../lib/core-connections.js';
-import { commitFlowCreation, prepareFlowCreation } from '../lib/flow-store.js';
+import { commitFlowCreation, flowId, prepareFlowCreation, updateFlowRun } from '../lib/flow-store.js';
 import { createLocalReadApi } from '../lib/local-api.js';
 import { FLOW_BINDING, FLOW_MODEL, FLOW_SOURCE, imageFlowFixture, readFlowEvents } from './fixtures/image-flow-fixture.mjs';
 import { useTempDshHome } from './test-env.js';
@@ -31,7 +31,7 @@ const snapshot = () => fs.readdirSync(dataRoot, { recursive: true, withFileTypes
 
 try {
   await app.execute('flow.init', {});
-  await app.execute('execution.init', { video: true });
+  await app.execute('execution.init', { vision: true });
   const { artifact: source } = await app.execute('artifact.import', { image_bytes: FLOW_SOURCE });
   const create = () => app.execute('flow.create', { source_artifact_id: source.id, model_ref: FLOW_MODEL, prompt: 'PRIVATE_GALLERY_PROMPT' });
   const { run: oldest } = await create();
@@ -51,6 +51,21 @@ try {
   }
   const speech = commitFlowCreation(dataRoot, prepareFlowCreation({ recipe: 'speech/v0', providerBinding: FLOW_BINDING,
     input: { model_ref: 'fixture::reader', text: 'Read this aloud' } }));
+  const ocrBase = commitFlowCreation(dataRoot, prepareFlowCreation({ recipe: 'ocr/v0', providerBinding: FLOW_BINDING,
+    source: { artifactId: source.id, sha256: source.digest.value },
+    plan: { sourceWidth: 100, sourceHeight: 200, width: 100, height: 200, totalChunks: 1 },
+    input: { model_ref: 'fixture::ocr-model', source_artifact_id: source.id, chunk_height: 1200, overlap: 120, max_dimension: 2048, max_invocations: 8 } }));
+  const ocrOutRef = { artifactId: flowId('artifact'), sha256: 'a'.repeat(64) };
+  const ocrReportRef = { artifactId: flowId('artifact'), sha256: 'b'.repeat(64) };
+  const ocrRun = updateFlowRun(dataRoot, ocrBase, {
+    ocr: { taskId: ocrBase.ocr.taskId, claimed: true }, output: ocrOutRef, report: ocrReportRef
+  });
+  const originMusicRunId = flowId('run');
+  const originMusicTaskId = flowId('task');
+  const originMusicArtId = flowId('artifact');
+  const retriedMusic = commitFlowCreation(dataRoot, prepareFlowCreation({ recipe: 'music/v0', providerBinding: FLOW_BINDING,
+    input: { model_ref: 'fixture::music-retry', prompt: 'PRIVATE_MUSIC_RETRY_PROMPT', retried_from_run_id: originMusicRunId },
+    retriedFrom: { runId: originMusicRunId, taskId: originMusicTaskId, artifactId: originMusicArtId } }));
   const pair = createConnectionPair({ dataRoot, directory: path.join(root, 'grant'), origin: 'http://127.0.0.1:1',
     label: 'Gallery search', harnessKind: 'generic', scopes: ['read'], capabilities: ['image-edit'] });
   api = createLocalReadApi({ dataRoot, connectionsFile: pair.serverFile });
@@ -85,9 +100,23 @@ try {
     assert.deepEqual(ids(selected), [oldest.id]);
     assert.deepEqual(ids(await page({ kind: 'image', q: FLOW_MODEL, selection: 'unselected' })), [unselected.id]);
     assert.equal((await page({ kind: 'video', q: '文生视频' })).total, 45);
-    assert.equal((await page({ kind: 'music', q: '音乐生成' })).total, 45);
+    assert.equal((await page({ kind: 'music', q: '音乐生成' })).total, 46);
     assert.equal((await page({ kind: 'video', q: '音乐生成' })).total, 0);
     assert.deepEqual(ids(await page({ kind: 'speech', q: 'VOICE' })), [speech.id]);
+
+    // Extended copyable IDs + kind=all cross-category search (still excluding private prompt/text).
+    assert.deepEqual(ids(await page({ kind: 'all', q: completed.edit.taskId })), [oldest.id]);
+    assert.deepEqual(ids(await page({ kind: 'all', q: completed.comparison.artifactId })), [oldest.id]);
+    assert.deepEqual(ids(await page({ kind: 'all', q: ocrReportRef.artifactId })), [ocrRun.id]);
+    assert.deepEqual(ids(await page({ kind: 'all', q: ocrRun.ocr.taskId })), [ocrRun.id]);
+    assert.deepEqual(ids(await page({ kind: 'all', q: originMusicRunId })), [retriedMusic.id]);
+    assert.deepEqual(ids(await page({ kind: 'all', q: originMusicTaskId })), [retriedMusic.id]);
+    assert.deepEqual(ids(await page({ kind: 'all', q: originMusicArtId })), [retriedMusic.id]);
+    assert.deepEqual(ids(await page({ kind: 'all', q: speech.speak.taskId })), [speech.id]);
+    assert.equal((await page({ kind: 'all', q: 'gallery-search' })).total, 135);
+    assert.equal((await page({ kind: 'all', q: 'PRIVATE_GALLERY_PROMPT' })).total, 0);
+    assert.equal((await page({ kind: 'all', q: 'PRIVATE_MUSIC_RETRY_PROMPT' })).total, 0);
+    assert.equal((await page({ kind: 'all', q: 'Read this aloud' })).total, 0);
 
     for (const kind of ['image', 'video', 'music']) {
       const results = [];

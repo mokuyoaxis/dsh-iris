@@ -1,6 +1,6 @@
 # Iris 架构与边界
 
-本文介绍 **Iris 0.3.5** 的共享 Core、Web 工作台、MCP 网关、插件装配与 DSH 宿主边界（兼容宿主列表见 [兼容矩阵](DSH_COMPATIBILITY.md)，运行要求为 Node.js ≥22.1.0）。
+本文介绍 **Iris 0.3.6** 的共享 Core、Web 工作台、MCP 网关、插件装配与 DSH 宿主边界（兼容宿主列表见 [兼容矩阵](DSH_COMPATIBILITY.md)，运行要求为 Node.js ≥22.1.0）。
 
 ## 当前形态
 
@@ -76,7 +76,7 @@ Core能力目录派生MCP/DSH、Web选项/会话和Skill，投影五类贡献的
 ## Task、Attempt 与 Artifact
 
 - 一个用户意图对应一个 Core Task；每次候选供应商调用对应一个稳定 Attempt。Attempt 必须在可能发送计费请求前落盘。
-- Core只有明确 `not_accepted` 才自动切换候选；`accepted` 或 `unknown` 后通用Runner停止重提。人工重试会创建新Task，要求重新提供输入并确认潜在费用。Music功能层另按本次配置对明确HTTP502进行有限重发，保留原Task的未知事实和新旧任务关系，详见 [音乐生成](MUSIC.md)。
+- Core只有明确 `not_accepted` 才自动切换候选；`accepted` 或 `unknown` 后通用Runner停止重提。人工重试会创建新Task，要求重新提供输入并确认潜在费用。仅 CLI `run music` 与 DSH 原生音乐工具按本次配置对明确HTTP502进行有限重发，保留原Task的未知事实和新旧任务关系，详见 [音乐生成](MUSIC.md)。
 - 生成结果与本地交付是两类事实。远端成功后下载失败仍保持 `outcome=succeeded / deliveryState=failed`，可显式重新交付而不重新生成。
 - 新 Attempt 可选保存阶段时间戳与模型选择来源；旧记录缺少这些字段仍可读取。
 - Artifact Manifest v0 保存内容哈希、媒体类型、中性元数据和关系边；不保存 Prompt、API Key、签名 URL、Provider 端点或宿主绝对路径。

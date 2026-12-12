@@ -17,7 +17,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createLintTrace, recordLintTrace } from '../scripts/lint-trace.mjs';
-import { startSyntaxCheck } from '../scripts/lint-syntax.mjs';
+import { resolveLintConcurrency, runSyntaxChecks } from '../scripts/lint-syntax.mjs';
 import { DSH_SUPPORT_RANGE } from '../lib/dsh-compatibility.js';
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
@@ -55,21 +55,30 @@ function walk(dir) {
 /* ---------- ① 语法检查 ---------- */
 const files = [...walk(path.join(root, 'lib')), ...walk(path.join(root, 'bin')), ...walk(path.join(root, 'tests')), ...walk(path.join(root, 'scripts')),
   ...walk(path.join(root, 'prototypes/workbench')), ...walk(path.join(root, 'templates')), ...walk(path.join(root, 'plugins'))];
-stage('syntax', { files: files.length });
-for (const [index, file] of files.entries()) {
-  const rel = path.relative(root, file);
-  const before = performance.now();
-  trace('syntax-start', { sequence: index + 1, file: rel });
-  const check = startSyntaxCheck(file);
-  trace('syntax-spawned', { sequence: index + 1, file: rel, childPid: check.pid, timeoutMs: 30000 });
-  const r = await check.completion;
-  const durationMs = Math.round(performance.now() - before);
-  trace('syntax-end', { sequence: index + 1, file: rel, childPid: r.pid, durationMs,
-    status: r.status, signal: r.signal, ...(r.errorCode ? { errorCode: r.errorCode } : {}) });
-  if (durationMs >= 1000) console.warn(`[lint] 慢检查：${rel} (${durationMs} ms)`);
+const syntaxConcurrency = resolveLintConcurrency();
+stage('syntax', { files: files.length, concurrency: syntaxConcurrency });
+const syntaxResults = await runSyntaxChecks(files, {
+  concurrency: syntaxConcurrency,
+  timeoutMs: 30000,
+  onStart({ sequence, file }) {
+    trace('syntax-start', { sequence, file: path.relative(root, file) });
+  },
+  onSpawned({ sequence, file, childPid, timeoutMs }) {
+    trace('syntax-spawned', { sequence, file: path.relative(root, file), childPid, timeoutMs });
+  },
+  onEnd({ sequence, file, durationMs, result }) {
+    const rel = path.relative(root, file);
+    trace('syntax-end', {
+      sequence, file: rel, childPid: result.pid, durationMs,
+      status: result.status, signal: result.signal, ...(result.errorCode ? { errorCode: result.errorCode } : {})
+    });
+    if (durationMs >= 1000) console.warn(`[lint] 慢检查：${rel} (${durationMs} ms)`);
+  }
+});
+for (const r of syntaxResults) {
   if (r.status !== 0) {
+    const rel = path.relative(root, r.file);
     failures.push(`${r.timedOut ? '语法检查超过30秒' : '语法检查失败'} ${rel}:\n${(r.stderr || r.stdout || r.message || '').trim()}`);
-    if (r.timedOut) break;
   }
 }
 if (files.length === 0) failures.push('未找到任何 .js/.mjs 文件');
@@ -81,9 +90,12 @@ const read = (rel) => {
   return fs.readFileSync(path.join(root, rel), 'utf8');
 };
 
+const localApiModules = fs.readdirSync(path.join(root, 'lib', 'local-api'))
+  .filter(name => name.endsWith('.js')).sort().map(name => `lib/local-api/${name}`);
+
 /* Core 候选不得反向导入 DSH/Cordis 运行时。 */
 for (const rel of [
-  'lib/application-runtime.js', 'lib/flow-store.js', 'lib/image-flow.js', 'lib/local-api.js', 'lib/local-api-projection.js',
+  'lib/application-runtime.js', 'lib/flow-store.js', 'lib/image-flow.js', 'lib/local-api.js', ...localApiModules, 'lib/local-api-projection.js',
   'lib/creation-request-store.js', 'lib/local-creation.js',
   'lib/local-request-root.js', 'lib/operation-store.js', 'lib/local-operations.js',
   'lib/operation-runner.js', 'lib/execution-ownership.js', 'lib/configured-image-runtime.js',
@@ -105,7 +117,7 @@ for (const rel of [
   }
 }
 
-for (const rel of ['lib/local-api.js', 'lib/local-api-projection.js']) {
+for (const rel of ['lib/local-api.js', ...localApiModules, 'lib/local-api-projection.js']) {
   if (/\bfrom\s+['"][^'"]*prototypes\//.test(read(rel))) failures.push(rel + ' 不得依赖不入包的 Demo 源码');
 }
 

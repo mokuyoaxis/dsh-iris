@@ -205,6 +205,17 @@ export async function verifyV033Browser({ out, cdp, evaluate, click, wait, choos
     await measure('v035-gallery-image-320');
     await dimensions(390, 844);
     await measure('v035-gallery-image-390');
+    // Pasting a music artifact ID while on default image tab offers one-click cross-category search.
+    const artifactSearch = music.output.artifactId.toUpperCase();
+    await field('#gallery-search', artifactSearch);
+    await wait(() => evaluate(`${galleryIdle}&&${feedback}==='找到 0 个流程'&&!document.querySelector('#gallery-search-all').hidden`), 'single-category zero result offers all-category search shortcut');
+    await click('#gallery-search-all');
+    await wait(() => evaluate(`${galleryIdle}&&${cards}.length===1&&${feedback}==='找到 1 个流程'&&document.querySelector('[data-gallery-kind="all"]').getAttribute('aria-pressed')==='true'&&document.querySelector('#gallery-filters').hidden`), 'all-category shortcut switches to kind=all and finds music run');
+    await check('all-category search finds the original music run', `Boolean(document.querySelector('[data-gallery-run="${musicId}"]'))`);
+    await field('#gallery-search', music.music.taskId);
+    await wait(() => evaluate(`${galleryIdle}&&${cards}.length===1&&${feedback}==='找到 1 个流程'&&Boolean(document.querySelector('[data-gallery-run="${musicId}"]'))`), 'all-category search also matches copyable taskId');
+    await field('#gallery-search', '');
+    await wait(() => evaluate(`${galleryIdle}&&${cards}.length===20`), 'clearing all-category search restores unfiltered all-category page');
     await click('[data-gallery-kind="music"]');
     await wait(() => evaluate(`${galleryIdle}&&${cards}.length===20&&${feedback}.includes('43')`), 'gallery shows the first 20 of 43 music runs');
     await check('the target run is beyond the first gallery page', `!document.querySelector('[data-gallery-run="${musicId}"]')`);
@@ -230,7 +241,6 @@ export async function verifyV033Browser({ out, cdp, evaluate, click, wait, choos
     await field('#gallery-search', 'obsolete-query-xyz');
     await wait(() => evaluate("typeof window.finishObsoleteSearch==='function'"), 'old query is in flight');
     await check('a new search hides pagination from the previous query', `${more}.hidden&&${cards}.length===0`);
-    const artifactSearch = music.output.artifactId.toUpperCase();
     await field('#gallery-search', artifactSearch);
     await wait(() => evaluate(`${galleryIdle}&&${cards}.length===1&&${feedback}==='找到 1 个流程'`), 'search finds an older run by its output artifact');
     await check('superseded gallery search is aborted', 'window.obsoleteSearchSignal.aborted');

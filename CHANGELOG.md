@@ -6,6 +6,15 @@
 
 （尚无未发布变更）
 
+## [0.3.6] - 2026-12-12
+
+**Iris 0.3.6** 补齐作品库跨类别检索与作品复用。详情见[发行说明](docs/releases/0.3.6.md)。
+
+- 在 Core Web 的「全部」类别跨页查找旧流程，类别内没有结果时可以直接扩大搜索。关联 Task、对比图、OCR 报告与重试来源 ID 均可匹配。
+- 流程列表按批次校验记录，让其他读取请求可在扫描期间完成。过容量的目录扫描会复用已有缓存记录，并继续按文件内容校验变更。
+- 刷新已打开的流程时直接读回该流程与原操作状态，历史列表仍在读取时也能显示等待原因。
+- 将 Local API 按职责拆为内部模块。开发验证中的语法检查使用有界并发，并保留子进程超时与退出诊断。
+
 ## [0.3.5] - 2026-12-03
 
 **Iris 0.3.5** 将独立 Core Web 作品库筛选升级为仅限工作台所有者的服务端跨页查找（`GET /api/v0/runs?q=...`），优化流程列表读取并修复移动端图片作品库工具栏换行；零新增生产依赖、零数据根格式变更、零 CLI 参数变更、既有 MCP 连接不扩权（Core 数据根可安全就地回退至 0.3.4）。完整说明见[发行说明](docs/releases/0.3.5.md)，升级参考见[升级指南](docs/UPGRADING_0.3.md)。
@@ -621,7 +630,8 @@ Iris 0.2.0 要求 Node.js ≥ 22.0.0，DSH 插件仅支持 `0.2.0-rc.2`；旧宿
 - 上传采用流式限额、临时 `.part` 文件和原子落盘，失败时会清理未完成文件。
 - 修改状态的路由拒绝明确的跨站请求，媒体文件继续使用随机能力令牌访问。
 
-[Unreleased]: https://github.com/mokuyoaxis/dsh-iris/compare/v0.3.5...HEAD
+[Unreleased]: https://github.com/mokuyoaxis/dsh-iris/compare/v0.3.6...HEAD
+[0.3.6]: https://github.com/mokuyoaxis/dsh-iris/compare/v0.3.5...v0.3.6
 [0.3.5]: https://github.com/mokuyoaxis/dsh-iris/compare/v0.3.4...v0.3.5
 [0.3.4]: https://github.com/mokuyoaxis/dsh-iris/compare/v0.3.3...v0.3.4
 [0.3.3]: https://github.com/mokuyoaxis/dsh-iris/compare/v0.3.2...v0.3.3
