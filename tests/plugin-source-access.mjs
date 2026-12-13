@@ -98,6 +98,18 @@ try {
   assert.deepEqual(await image(original.id, b.headers), FLOW_SOURCE);
   const copied = await submit('audit.source-b.copy', { source: aImage }, b.headers); assert.equal(copied.operation.state, 'succeeded');
   assert.deepEqual(await image(copied.operation.result.artifactIds[0], b.headers), FLOW_SOURCE);
+  const history = '/api/v0/plugin-operations?limit=1';
+  const [first, scoped] = await Promise.all([request(history), request(history, { headers: b.headers })]);
+  assert.equal(first.total, 3);
+  assert.equal(first.operations[0].id, copied.operation.id);
+  assert.equal(first.nextCursor, copied.operation.id);
+  const second = await request(history + '&cursor=' + first.nextCursor);
+  assert.equal(second.operations[0].id, aLarge.operation.id);
+  assert.equal(scoped.total, 1);
+  assert.equal(scoped.operations[0].id, copied.operation.id);
+  assert.equal(scoped.nextCursor, null);
+  await request(history + '&cursor=' + aLarge.operation.id, { headers: b.headers, expected: 400 });
+  checks.push('plugin history filters by connection before counting, paging and accepting cursors');
   checks.push('a connection granted only B can discover, preview and compose eligible images made by A in the same root');
 
   await request('/api/v0/operations/' + a.operation.id, { headers: b.headers, expected: 403 });
