@@ -1,9 +1,11 @@
 /**
- * 手动验证已安装 DSH 的真实服务；不安装依赖，不接触用户 profile/数据，不调用真实模型。
+ * 手动或 CI 验证已安装 DSH 的真实服务；不安装依赖，不接触用户 profile/数据，不调用真实模型。
  * node scripts/verify-dsh-host.mjs --dsh-root /absolute/path/to/@deepseek-ai/dsh
- * 目标版本见 lib/dsh-compatibility.js。临时数据和 report.json 留在仓库外供复核。
- * Node客户端夹具另需与 renderer 同版本的官方 dsh-client-ui-slots SDK。
- * 已安装宿主未单独提供它时，可显式传 --client-sdk-root /absolute/path/to/sdk-fixture。
+ *   [--iris-root /absolute/path/to/unpacked/@mokuyoaxis/dsh-iris]
+ *   [--client-sdk-root /absolute/path/to/sdk-fixture]
+ *   [--report-out /absolute/path/to/sanitized-report.json]
+ *   [--archive-sha256 <64-hex>]
+ * 目标版本见 lib/dsh-compatibility.js。临时数据和完整 report.json 留在仓库外供复核。
  */
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
@@ -13,21 +15,78 @@ import path from 'node:path';
 import vm from 'node:vm';
 import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { pathToFileURL } from 'node:url';
-import { isSupportedDshVersion } from '../lib/dsh-compatibility.js';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
-const args = process.argv.slice(2);
-assert((args.length === 2 || args.length === 4) && args[0] === '--dsh-root' && path.isAbsolute(args[1])
-  && (args.length === 2 || args[2] === '--client-sdk-root' && path.isAbsolute(args[3])),
-'需要显式 --dsh-root 绝对路径，可另传 --client-sdk-root 绝对路径');
-const dshRoot = fs.realpathSync(args[1]);
+const rawArgs = process.argv.slice(2);
+const parsedArgs = new Map();
+for (let i = 0; i < rawArgs.length; i += 2) {
+  const flag = rawArgs[i], value = rawArgs[i + 1];
+  assert(flag && flag.startsWith('--') && value !== undefined && !parsedArgs.has(flag),
+    '参数格式无效：需要成对的 --flag <value>');
+  parsedArgs.set(flag, value);
+}
+for (const key of parsedArgs.keys()) {
+  assert(['--dsh-root', '--client-sdk-root', '--iris-root', '--report-out', '--archive-sha256'].includes(key),
+    '不支持的参数：' + key);
+}
+assert(parsedArgs.has('--dsh-root') && path.isAbsolute(parsedArgs.get('--dsh-root')),
+  '需要显式 --dsh-root 绝对路径');
+for (const flag of ['--client-sdk-root', '--iris-root', '--report-out']) {
+  if (parsedArgs.has(flag)) assert(path.isAbsolute(parsedArgs.get(flag)), `${flag} 必须是绝对路径`);
+}
+const archiveSha256 = parsedArgs.get('--archive-sha256');
+if (archiveSha256 !== undefined) assert(/^[a-f0-9]{64}$/.test(archiveSha256), '--archive-sha256 必须是 64 位小写 hex');
+
+const dshRoot = fs.realpathSync(parsedArgs.get('--dsh-root'));
+const irisRoot = fs.realpathSync(parsedArgs.get('--iris-root') || fileURLToPath(new URL('..', import.meta.url)));
+const loadedIrisFiles = new Set();
+function resolveIrisFile(rel) {
+  const resolved = fs.realpathSync(path.join(irisRoot, rel));
+  assert(resolved.startsWith(irisRoot + path.sep), '加载的 Iris 文件必须位于指定包根内：' + rel);
+  loadedIrisFiles.add(path.relative(irisRoot, resolved).replaceAll('\\', '/'));
+  return resolved;
+}
+function irisImport(rel) {
+  return import(pathToFileURL(resolveIrisFile(rel)).href);
+}
+const currentPackage = JSON.parse(fs.readFileSync(resolveIrisFile('package.json'), 'utf8'));
+assert.equal(currentPackage.name, '@mokuyoaxis/dsh-iris');
+const { isSupportedDshVersion, SUPPORTED_DSH_VERSIONS, DSH_SUPPORT_RANGE } = await irisImport('lib/dsh-compatibility.js');
+
 const manifest = JSON.parse(fs.readFileSync(path.join(dshRoot, 'package.json'), 'utf8'));
 assert.equal(manifest.name, '@deepseek-ai/dsh');
-assert(isSupportedDshVersion(manifest.version), '该验收脚本只检查明确支持的 DSH 版本');
+assert(isSupportedDshVersion(manifest.version), '该验收脚本只检查明确支持的 DSH 版本：' + manifest.version);
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'iris-dsh-host-'));
 const reportFile = path.join(work, 'report.json');
-const report = { status: 'running', dsh: { root: dshRoot, version: manifest.version }, work, checks: [] };
-const save = () => fs.writeFileSync(reportFile, JSON.stringify(report, null, 2) + '\n', { mode: 0o600 });
+const reportOut = parsedArgs.get('--report-out');
+const report = {
+  status: 'running',
+  iris: { name: currentPackage.name, version: currentPackage.version, unpackedPackage: parsedArgs.has('--iris-root'), ...(archiveSha256 ? { archiveSha256 } : {}) },
+  dsh: { root: dshRoot, version: manifest.version },
+  node: process.version,
+  platform: `${process.platform}-${process.arch}`,
+  work,
+  checks: []
+};
+const sanitizeReport = () => {
+  const { work: _w, dsh, clientSdkRoot: _c, ...rest } = report;
+  return {
+    ...rest,
+    dsh: { version: dsh.version },
+    loadedIrisFiles: [...loadedIrisFiles].sort(),
+    checks: report.checks.map(({ stack: _s, ...item }) => ({
+      ...item,
+      ...(item.message ? { message: String(item.message).replaceAll(work, '<work>').replaceAll(dshRoot, '<dsh>').replaceAll(irisRoot, '<iris>') } : {})
+    }))
+  };
+};
+const save = () => {
+  fs.writeFileSync(reportFile, JSON.stringify(report, null, 2) + '\n', { mode: 0o600 });
+  if (reportOut) {
+    fs.mkdirSync(path.dirname(reportOut), { recursive: true });
+    fs.writeFileSync(reportOut, JSON.stringify(sanitizeReport(), null, 2) + '\n', { mode: 0o600 });
+  }
+};
 const fingerprints = directory => Object.fromEntries(fs.readdirSync(directory, { withFileTypes: true }).map(entry => {
   const file = path.join(directory, entry.name);
   return [entry.name, entry.isDirectory() ? fingerprints(file) : crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex')];
@@ -46,8 +105,11 @@ process.env.IRIS_CORE_SCOPES = '';
 process.argv[1] = path.join(dshRoot, 'lib/bin.js');
 report.simulatedDshEntry = true;
 const requireDsh = createRequire(path.join(dshRoot, 'package.json'));
-const requireClientSdk = args[3] ? createRequire(path.join(args[3], 'package.json')) : requireDsh;
-if (args[3]) report.clientSdkRoot = fs.realpathSync(args[3]);
+const requireIris = createRequire(path.join(irisRoot, 'package.json'));
+const requireClientSdk = parsedArgs.has('--client-sdk-root')
+  ? createRequire(path.join(parsedArgs.get('--client-sdk-root'), 'package.json'))
+  : requireDsh;
+if (parsedArgs.has('--client-sdk-root')) report.clientSdkRoot = fs.realpathSync(parsedArgs.get('--client-sdk-root'));
 const load = name => import(pathToFileURL(requireDsh.resolve(name)).href);
 const fetchLocal = globalThis.fetch;
 let allowedOrigin;
@@ -59,7 +121,7 @@ globalThis.fetch = (input, options) => {
     throw new Error('验收禁止外部网络/模型请求');
   }
   return fetchLocal(input, options).catch(error => {
-    (report.failedLocalRequests ||= []).push({ url: url.href, message: error.message,
+    (report.failedLocalRequests ||= []).push({ url: url.pathname, message: error.message,
       ...(error.cause ? { cause: { name: error.cause.name, code: error.cause.code, message: error.cause.message } } : {}) });
     save(); throw error;
   });
@@ -67,12 +129,13 @@ globalThis.fetch = (input, options) => {
 console.log('验收目录：' + work);
 const fibers = [];
 try {
-  const [{ Context }, { LocalAttachmentStore }, { SystemPrompt }, { ToolRuntime }, { SkillRegistry },
+  const [cordisMod, { LocalAttachmentStore }, { SystemPrompt }, { ToolRuntime }, { SkillRegistry },
     { LlmRuntime, LlmAdapter }, { AgentDefaultModelConfig }, { WebServer }, boot] = await Promise.all([
     load('@deepseek-ai/cordis'), load('@deepseek-ai/dsh-attachment-local'), load('@deepseek-ai/dsh-system-prompt'),
     load('@deepseek-ai/dsh-tools'), load('@deepseek-ai/dsh-skill'), load('@deepseek-ai/dsh-llm'),
     load('@deepseek-ai/dsh-agent-default-model'), load('@deepseek-ai/dsh-host-webserver'), load('@deepseek-ai/dsh-app-boot')
   ]);
+  const { Context } = cordisMod;
   const ctx = new Context();
   const mount = async (plugin, config) => {
     const fiber = ctx.plugin(plugin, config);
@@ -81,15 +144,38 @@ try {
     return fiber;
   };
   await mount(LocalAttachmentStore, { dshHome: process.env.DSH_HOME });
-  // DSH 0.2.3+ SystemPrompt 声明注入 sessionProjections；按真实声明探测挂载官方服务。
+  // DSH 0.2.3+ SystemPrompt 声明注入 sessionProjections；0.3.0+ SessionProjectionRegistry 声明注入 sessionData。
   if (Array.isArray(SystemPrompt.inject) && SystemPrompt.inject.includes('sessionProjections')) {
     const { SessionProjectionRegistry } = await load('@deepseek-ai/dsh-session-projection');
+    if (Array.isArray(SessionProjectionRegistry.inject) && SessionProjectionRegistry.inject.includes('sessionData')) {
+      const { SessionDataService } = await load('@deepseek-ai/dsh-session-data');
+      await mount(SessionDataService, {});
+    }
     await mount(SessionProjectionRegistry, {});
   }
   await mount(SystemPrompt, {});
   await mount(ToolRuntime, {});
-  // DSH 0.2.2+ 将工具执行拆分至插件化 executor（官方 NativeToolExecutor 或 dsh-tools/pipeline）。
-  if (typeof ctx.get('tools')?.setExecutor === 'function') {
+  // DSH 0.3.0+ 使用 setRoot(NativeToolRegistry)；0.2.2 使用 setExecutor；旧版内置执行器。
+  const listTools = (scope = ctx) => {
+    const tools = scope.get('tools');
+    return typeof tools.getAll === 'function' ? tools.getAll() : tools.schemas();
+  };
+  if (typeof ctx.get('tools')?.setRoot === 'function') {
+    let rootMounted = false;
+    try {
+      const nativeRegistry = await load('@deepseek-ai/dsh-tool-registry-native');
+      if (typeof nativeRegistry.apply === 'function') {
+        await mount({ name: nativeRegistry.name, inject: nativeRegistry.inject, apply: nativeRegistry.apply });
+        rootMounted = true;
+        report.toolExecutor = 'dsh-tool-registry-native';
+      }
+    } catch (_) { /* 最小 SDK 夹具未装独立 native registry 时直接挂载 NativeToolRegistry */ }
+    if (!rootMounted) {
+      const { NativeToolRegistry } = await load('@deepseek-ai/dsh-tools/pipeline');
+      await mount({ inject: ['tools'], apply(scope) { scope.get('tools').setRoot(new NativeToolRegistry()); } });
+      report.toolExecutor = 'dsh-tools/pipeline:NativeToolRegistry';
+    }
+  } else if (typeof ctx.get('tools')?.setExecutor === 'function') {
     let executorMounted = false;
     try {
       const nativeMod = await load('@deepseek-ai/dsh-tool-executor-native');
@@ -120,7 +206,7 @@ try {
   }
   const execTool = async ({ callId, name, arguments: args, agent, signal }) => {
     const tools = ctx.get('tools');
-    if (typeof tools.setExecutor === 'function') {
+    if (typeof tools.setRoot === 'function' || typeof tools.setExecutor === 'function') {
       const batch = await tools.execute({
         calls: [{ type: 'tool-call', id: callId, name, arguments: JSON.stringify(args ?? {}) }],
         agent,
@@ -135,9 +221,9 @@ try {
   const defaultFiber = await mount(AgentDefaultModelConfig, { provider: 'rc2-fixture', model: 'fixture-vision' });
   await mount(WebServer, { host: '127.0.0.1', port: 0, compression: 'none' });
   allowedOrigin = 'http://127.0.0.1:' + ctx.get('webServer').port;
-  const { createDshHostAdapter, detectDshVersion } = await import('../lib/dsh-host-adapter.js');
-  const { hostRuntimeEvidence, EXPECTED_IRIS_TOOLS, EXPECTED_IRIS_SKILLS, EXPECTED_IRIS_CLIENT_SEATS } = await import('../lib/host-runtime.js');
-  const sharp = (await import('sharp')).default;
+  const { createDshHostAdapter, detectDshVersion } = await irisImport('lib/dsh-host-adapter.js');
+  const { hostRuntimeEvidence, EXPECTED_IRIS_TOOLS, EXPECTED_IRIS_SKILLS, EXPECTED_IRIS_CLIENT_SEATS } = await irisImport('lib/host-runtime.js');
+  const sharp = (await import(pathToFileURL(requireIris.resolve('sharp')).href)).default;
   const source = await sharp({ create: { width: 8, height: 6, channels: 3, background: '#ff0000' } }).png().toBuffer();
   const ref = await ctx.get('attachments').saveImage({ data: source, mediaType: 'image/png', name: 'fixture.png' });
   let snapshot = { events: [{ data: { content: [{ type: 'image', attachment: ref }] } }] };
@@ -151,33 +237,52 @@ try {
     } });
   });
   const host = () => createDshHostAdapter(ctx, { version: manifest.version });
-  const currentPackage = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
   await check('actual host loader accepts the final manifest without exemptions', async () => {
     if (typeof boot.evaluatePluginCompatibility === 'function') {
-      assert.equal(boot.evaluatePluginCompatibility(currentPackage, {}, manifest.version), undefined);
-      report.loader = { method: 'evaluatePluginCompatibility', exemptions: false };
+      assert.equal(currentPackage.engines?.dsh, DSH_SUPPORT_RANGE);
+      assert.equal(currentPackage.dsh?.engines?.dsh, DSH_SUPPORT_RANGE);
+      for (const peerName of Object.keys(currentPackage.peerDependencies || {})) {
+        assert.equal(currentPackage.peerDependencies[peerName], DSH_SUPPORT_RANGE, peerName);
+      }
+      const { engines: _engines, ...peerOnly } = currentPackage;
+      const unlistedControls = ['0.2.2-rc.6', '0.2.2', '0.2.3-alpha.1', '0.3.0-alpha.2', '0.3.0-rc.2', '0.3.0'];
+      for (const candidate of [currentPackage, peerOnly]) {
+        assert.equal(boot.evaluatePluginCompatibility(candidate, {}, manifest.version), undefined);
+        for (const supported of SUPPORTED_DSH_VERSIONS) {
+          assert.equal(boot.evaluatePluginCompatibility(candidate, {}, supported), undefined, supported);
+        }
+        for (const denied of unlistedControls) {
+          assert.equal(boot.evaluatePluginCompatibility(candidate, {}, denied)?.exempted, false, denied);
+        }
+      }
+      report.loader = {
+        method: 'evaluatePluginCompatibility',
+        paths: ['engines.dsh', 'peerDependencies-fallback'],
+        supportedCount: SUPPORTED_DSH_VERSIONS.length,
+        unlistedRejected: unlistedControls,
+        exemptions: false
+      };
     } else {
       // 历史宿主没有现代兼容检查 helper，直接用其原生 Profile/Boot 装载。
       const profile = path.join(process.env.DSH_HOME, 'profiles', 'iris-host-check');
-      const project = fs.realpathSync(new URL('../', import.meta.url));
       fs.mkdirSync(path.join(profile, 'node_modules/@mokuyoaxis'), { recursive: true });
-      fs.symlinkSync(project, path.join(profile, 'node_modules/@mokuyoaxis/dsh-iris'), 'dir');
+      fs.symlinkSync(irisRoot, path.join(profile, 'node_modules/@mokuyoaxis/dsh-iris'), 'dir');
       fs.writeFileSync(path.join(profile, 'package.json'), JSON.stringify({ name: 'iris-host-check', private: true,
-        dependencies: { '@mokuyoaxis/dsh-iris': 'file:' + project }, dsh: { profile: { bundles: ['@mokuyoaxis/dsh-iris'] } } }));
+        dependencies: { '@mokuyoaxis/dsh-iris': 'file:' + irisRoot }, dsh: { profile: { bundles: ['@mokuyoaxis/dsh-iris'] } } }));
       fs.writeFileSync(path.join(profile, 'cordis.patch.yml'), '[]\n');
       const anchor = path.join(dshRoot, 'package.json');
       const loaded = typeof boot.loadProfileDirectory === 'function'
         ? boot.loadProfileDirectory('iris-host-check', profile, anchor)
         : boot.loadProfile('iris-host-check', 'iris-host-check', anchor, process.env.DSH_HOME);
       assert.equal(loaded.layers.length, 1);
-      assert.equal(fs.realpathSync(loaded.layers[0].packageDir), project);
+      assert.equal(fs.realpathSync(loaded.layers[0].packageDir), irisRoot);
       const empty = path.join(work, 'empty.yml'); fs.writeFileSync(empty, '[]\n');
       let profileCtx;
       try {
         profileCtx = await boot.boot('iris-host-check', empty, loaded.layers.flatMap(layer => layer.patches), async scope => {
           for (const plugin of [SystemPrompt, ToolRuntime, SkillRegistry]) await scope.plugin(plugin, {});
         }, pathToFileURL(path.join(profile, 'package.json')).href);
-        assert.deepEqual(profileCtx.get('tools').schemas().map(value => value.name).sort(), [...EXPECTED_IRIS_TOOLS].sort());
+        assert.deepEqual(listTools(profileCtx).map(value => value.name).sort(), [...EXPECTED_IRIS_TOOLS].sort());
         assert.deepEqual((await profileCtx.get('skills').list()).map(value => value.name).sort(), [...EXPECTED_IRIS_SKILLS].sort());
         assert(!fs.existsSync(path.join(profile, 'compatibility.json')));
         report.loader = { method: 'profile + boot', tools: EXPECTED_IRIS_TOOLS.length, skills: EXPECTED_IRIS_SKILLS.length,
@@ -249,7 +354,7 @@ try {
       }
     } finally { fixtureFailure = ''; }
   });
-  const { optimizePrompt } = await import('../lib/prompt-optimizer.js');
+  const { optimizePrompt } = await irisImport('lib/prompt-optimizer.js');
   await check('M2 optimizer consumes actual Runtime text and keeps output rules verbatim', async () => {
     const before = modelCalls;
     try {
@@ -273,10 +378,10 @@ try {
         error.code === 'IRIS_MODEL_REQUEST_FAILED' && !error.message.includes('private fixture failure'));
     } finally { fixtureFailure = ''; }
   });
-  const { runVisionRequest, buildVisionModelCandidates } = await import('../lib/vision-model-routing.js');
-  const { HOST_VISION_REF } = await import('../lib/models.js');
+  const { runVisionRequest, buildVisionModelCandidates } = await irisImport('lib/vision-model-routing.js');
+  const { HOST_VISION_REF } = await irisImport('lib/models.js');
   const hostProviders = [{ id: HOST_VISION_REF }];
-  const fixtureConfig = await import('../lib/config.js');
+  const fixtureConfig = await irisImport('lib/config.js');
   fixtureConfig.setAssignmentOrder('vision', [HOST_VISION_REF]);
   const visionInput = { bytes: new Uint8Array(source), mediaType: 'image/png' };
   await check('M3 candidate snapshots never invoke a model or save an image', () => {
@@ -313,10 +418,97 @@ try {
       prepareImage() { prepares++; return visionInput; } }), error => error.code === 'IRIS_MODEL_ABORTED');
     assert.equal(prepares, 0); assert.equal(modelCalls, before);
   });
-  const iris = await import('../lib/index.js');
+  const iris = await irisImport('lib/index.js');
   const irisFiber = await mount({ name: iris.name, inject: iris.inject, apply: iris.apply });
+  let authMode = 'owner';
+  const peerSignal = new AbortController().signal;
+  await check('WebServer route auth, SSE, media and headless /iris/render boundaries hold', async () => {
+    const bareDoctor = await fetch(allowedOrigin + '/iris/api/doctor');
+    const bareRender = await fetch(allowedOrigin + '/iris/render/nonexistent/index.html');
+    assert.equal(bareRender.status, 404, '/iris/render 匿名回环路由在无 auth 监听器时也应直达 serveRender');
+    if (bareDoctor.status === 503) {
+      const bareMedia = await fetch(allowedOrigin + '/iris/media/t1/tok/a.png');
+      assert.equal(bareMedia.status, 503, '/iris/media 默认 auth:required 在无 auth 监听器时应 fail-closed 503');
+      ctx.on('webserver/authorize', (_request, policy) => {
+        if (policy === 'anonymous') return { kind: 'allow' };
+        if (authMode === 'deny401') return { kind: 'deny', status: 401 };
+        if (authMode === 'viewer') return { kind: 'allow', peer: { id: 'fixture-viewer', signal: peerSignal, principal: { kind: 'viewer' } } };
+        return { kind: 'allow', peer: { id: 'fixture-owner', signal: peerSignal, principal: { kind: 'owner' } } };
+      });
+      authMode = 'deny401';
+      assert.equal((await fetch(allowedOrigin + '/iris/api/doctor')).status, 401);
+      assert.equal((await fetch(allowedOrigin + '/iris/api/state/events')).status, 401);
+      assert.equal((await fetch(allowedOrigin + '/iris/media/t1/tok/a.png')).status, 401);
+      assert.equal((await fetch(allowedOrigin + '/iris/render/nonexistent/index.html')).status, 404);
+      authMode = 'viewer';
+      assert.equal((await fetch(allowedOrigin + '/iris/api/doctor')).status, 403);
+      assert.equal((await fetch(allowedOrigin + '/iris/api/state')).status, 403);
+      assert.equal((await fetch(allowedOrigin + '/iris/api/actions/providers_list', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}'
+      })).status, 403);
+      assert.equal((await fetch(allowedOrigin + '/iris/media/t1/tok/a.png')).status, 403);
+      // 验证无头 BrowserHtmlRenderer 在未登录(401)会话下仍可通过 /iris/render 完成回环渲染，同时 /iris/api 保持 401。
+      authMode = 'deny401';
+      const { BrowserHtmlRenderer } = await irisImport('lib/render.js');
+      const { resolveRenderAddress } = await irisImport('lib/render-address.js');
+      let fetchedRenderStatus = 0;
+      let fetchedCsp = '';
+      const renderer = new BrowserHtmlRenderer({
+        waitMs: 0,
+        getAddress: () => resolveRenderAddress(ctx.get('webServer')),
+        browser: {
+          async open() { return { id: 'render-fixture' }; },
+          async openUrl(_session, { url }) {
+            const res = await fetch(url);
+            fetchedRenderStatus = res.status;
+            fetchedCsp = res.headers.get('content-security-policy') || '';
+            await res.text();
+          },
+          async screenshot() { return { dataUrl: 'data:image/png;base64,' + source.toString('base64') }; },
+          async close() {}
+        }
+      });
+      const rendered = await renderer.render({ html: '<p>peer auth fixture</p>' });
+      assert.equal(fetchedRenderStatus, 200);
+      assert(fetchedCsp.includes('sandbox'), '渲染响应必须保持 sandbox CSP');
+      assert.deepEqual(rendered.png, source);
+      authMode = 'owner';
+      const ownerDoctor = await fetch(allowedOrigin + '/iris/api/doctor');
+      assert.equal(ownerDoctor.status, 200);
+      const sseController = new AbortController();
+      const ownerSse = await fetch(allowedOrigin + '/iris/api/state/events', { signal: sseController.signal });
+      assert.equal(ownerSse.status, 200);
+      assert((ownerSse.headers.get('content-type') || '').includes('text/event-stream'));
+      sseController.abort();
+      await ownerSse.body?.cancel().catch(() => {});
+      report.routeAuth = {
+        model: 'peer-auth-required',
+        noListenerApi: 503,
+        noListenerMedia: 503,
+        noListenerRender: 404,
+        unauthenticatedApi: 401,
+        unauthenticatedSse: 401,
+        unauthenticatedMedia: 401,
+        unauthenticatedRender: 404,
+        viewerPeerApi: 403,
+        viewerPeerMedia: 403,
+        ownerPeerApi: 200,
+        ownerPeerSse: 200,
+        headlessRenderUnderUnauth: 'pass'
+      };
+    } else {
+      assert.equal(bareDoctor.status, 200);
+      const sseController = new AbortController();
+      const sse = await fetch(allowedOrigin + '/iris/api/state/events', { signal: sseController.signal });
+      assert.equal(sse.status, 200);
+      assert((sse.headers.get('content-type') || '').includes('text/event-stream'));
+      sseController.abort();
+      await sse.body?.cancel().catch(() => {});
+      report.routeAuth = { model: 'legacy-no-peer-auth', apiStatus: 200, sseStatus: 200, renderStatus: 404 };
+    }
+  });
   await check('all Iris tools and bundled skills register in actual Cordis services', async () => {
-    assert.deepEqual(ctx.get('tools').schemas().map(item => item.name).sort(), [...EXPECTED_IRIS_TOOLS].sort());
+    assert.deepEqual(listTools().map(item => item.name).sort(), [...EXPECTED_IRIS_TOOLS].sort());
     assert.deepEqual((await ctx.get('skills').list()).map(item => item.name).sort(), [...EXPECTED_IRIS_SKILLS].sort());
   });
   await check('image import persists uploads and session attachments through real tools and HTTP without models', async () => {
@@ -337,8 +529,8 @@ try {
       assert.equal(result.isError, false, JSON.stringify(result));
       const text = result.content.find(block => block.type === 'text').text;
       const id = /artifact_[a-f0-9]{24}/.exec(text)?.[0]; assert(id);
-      const { readCoreArtifactBytes } = await import('../lib/core-artifacts.js');
-      const { dshCoreDataRoot } = await import('../lib/dsh-core-adapter.js');
+      const { readCoreArtifactBytes } = await irisImport('lib/core-artifacts.js');
+      const { dshCoreDataRoot } = await irisImport('lib/dsh-core-adapter.js');
       assert.deepEqual(readCoreArtifactBytes(dshCoreDataRoot(), id).bytes, source);
     }
     assert.equal(modelCalls, before);
@@ -396,7 +588,7 @@ try {
     }
   });
   await check('M4 actual Runtime OCR abort stops all later chunks without partial return', async () => {
-    const { runOcrRequest } = await import('../lib/ocr-model-routing.js');
+    const { runOcrRequest } = await irisImport('lib/ocr-model-routing.js');
     const controller = new AbortController();
     const before = modelCalls;
     try {
@@ -428,9 +620,9 @@ try {
     }
   });
   await check('Core image Artifacts feed actual look/locate/OCR tools and WebServer with no Core writes', async () => {
-    const { dshCoreDataRoot } = await import('../lib/dsh-core-adapter.js');
-    const { createCoreRuntime } = await import('../lib/core-runtime.js');
-    const { createCoreArtifact } = await import('../lib/core-artifacts.js');
+    const { dshCoreDataRoot } = await irisImport('lib/dsh-core-adapter.js');
+    const { createCoreRuntime } = await irisImport('lib/core-runtime.js');
+    const { createCoreArtifact } = await irisImport('lib/core-artifacts.js');
     const runtime = createCoreRuntime({ dataRoot: dshCoreDataRoot(), mode: 'writer' }); runtime.start();
     try {
       const image = await runtime.run('execute', ({ dataRoot }) => createCoreArtifact(dataRoot, {
@@ -469,9 +661,9 @@ try {
     } finally { await runtime.dispose(); }
   });
   await check('workbench HTTP pages and filters all media and reads original PNG by card ID', async () => {
-    const { dshCoreDataRoot } = await import('../lib/dsh-core-adapter.js');
-    const { createCoreRuntime } = await import('../lib/core-runtime.js');
-    const { createCoreArtifact } = await import('../lib/core-artifacts.js');
+    const { dshCoreDataRoot } = await irisImport('lib/dsh-core-adapter.js');
+    const { createCoreRuntime } = await irisImport('lib/core-runtime.js');
+    const { createCoreArtifact } = await irisImport('lib/core-artifacts.js');
     const runtime = createCoreRuntime({ dataRoot: dshCoreDataRoot(), mode: 'writer' }); runtime.start();
     try {
       const ids = [];
@@ -507,9 +699,9 @@ try {
     } finally { await runtime.dispose(); }
   });
   await check('workbench management uses real HTTP preview, ZIP, quarantine and restore without models', async () => {
-    const { dshCoreDataRoot } = await import('../lib/dsh-core-adapter.js');
-    const { createCoreRuntime } = await import('../lib/core-runtime.js');
-    const { createCoreArtifact, readCoreArtifactBytes } = await import('../lib/core-artifacts.js');
+    const { dshCoreDataRoot } = await irisImport('lib/dsh-core-adapter.js');
+    const { createCoreRuntime } = await irisImport('lib/core-runtime.js');
+    const { createCoreArtifact, readCoreArtifactBytes } = await irisImport('lib/core-artifacts.js');
     const root = dshCoreDataRoot(), runtime = createCoreRuntime({ dataRoot: root, mode: 'writer' }); runtime.start();
     const callsBefore = modelCalls;
     let original, derived;
@@ -567,8 +759,8 @@ try {
     assert.equal(extracted.isError, false);
     const idsText = extracted.content.find(block => block.text?.includes('frame_artifact_ids:')).text;
     const ids = JSON.parse(/frame_artifact_ids: (\[[^\n]+\])/.exec(idsText)[1]);
-    const { dshCoreDataRoot } = await import('../lib/dsh-core-adapter.js');
-    const { createCoreRuntime } = await import('../lib/core-runtime.js');
+    const { dshCoreDataRoot } = await irisImport('lib/dsh-core-adapter.js');
+    const { createCoreRuntime } = await irisImport('lib/core-runtime.js');
     const runtime = createCoreRuntime({ dataRoot: dshCoreDataRoot(), mode: 'writer' }); runtime.start();
     const beforeCore = fingerprints(dshCoreDataRoot()), beforeCalls = modelCalls;
     const originalPath = process.env.PATH, emptyPath = path.join(work, 'no-media-tools'); fs.mkdirSync(emptyPath);
@@ -592,7 +784,7 @@ try {
     } finally { process.env.PATH = originalPath; await runtime.dispose(); }
   });
   await check('M4 generated-image description shares strict completion and cancellation', async () => {
-    const { describeGeneratedImage } = await import('../lib/composite-vision-routing.js');
+    const { describeGeneratedImage } = await irisImport('lib/composite-vision-routing.js');
     const before = modelCalls;
     assert.equal(await describeGeneratedImage(host(), { providers: hostProviders, image: visionInput, originalPrompt: 'fixture' }), 'fixture answer');
     const controller = new AbortController(); controller.abort();
@@ -645,7 +837,7 @@ try {
   });
 
   await check('Music tool delivers an inline audio fixture as a persistent Core Artifact', async () => {
-    const config = await import('../lib/config.js');
+    const config = await irisImport('lib/config.js');
     const { readCoreArtifactMediaForDsh } = ctx.get('irisRuntime');
     // 空 WAV 仅验收协议与字节交付，不代表试听或真实生曲质量。
     const wav = Buffer.from('UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=', 'base64');
@@ -682,10 +874,10 @@ try {
     } finally { globalThis.fetch = originalFetch; }
   });
   await check('native Qwen edit preserves its Core source and publishes a real DSH image attachment', async () => {
-    const config = await import('../lib/config.js');
-    const { createCoreRuntime } = await import('../lib/core-runtime.js');
-    const { createCoreArtifact, readCoreArtifactBytes } = await import('../lib/core-artifacts.js');
-    const { dshCoreDataRoot } = await import('../lib/dsh-core-adapter.js');
+    const config = await irisImport('lib/config.js');
+    const { createCoreRuntime } = await irisImport('lib/core-runtime.js');
+    const { createCoreArtifact, readCoreArtifactBytes } = await irisImport('lib/core-artifacts.js');
+    const { dshCoreDataRoot } = await irisImport('lib/dsh-core-adapter.js');
     const { readCoreArtifactMediaForDsh } = ctx.get('irisRuntime');
     const original = await sharp({ create: { width: 120, height: 80, channels: 3, background: '#ff0000' } }).png().toBuffer();
     const output = await sharp({ create: { width: 96, height: 64, channels: 3, background: '#00ff00' } }).png().toBuffer();
@@ -736,7 +928,7 @@ try {
     } finally { globalThis.fetch = originalFetch; }
   });
 
-  const clientSource = fs.readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8');
+  const clientSource = fs.readFileSync(resolveIrisFile('lib/client.js'), 'utf8');
   const bundleCache = new Map();
   const window = { addEventListener() {}, removeEventListener() {} };
   // 宿主 React 在 Web asset 中提供，安装树没有可 require 的 React 包。
@@ -745,29 +937,44 @@ try {
     Component: class {}, PureComponent: class {},
     createContext() { return { Provider() {} }; },
     createElement(type, props, ...children) { return { type, props: { ...props, children } }; },
+    Fragment: 'Fragment',
     memo(component) { return component; }, forwardRef(component) { return component; }
   };
+  let clientSlots;
   function clientRequire(request) {
     if (request === 'react') return react;
     if (request === 'react-dom' || request === 'react-dom/client') return {};
-    if (request === 'react/jsx-runtime') return { jsx: react.createElement, jsxs: react.createElement };
-    if (request === '@deepseek-ai/dsh-client-ui-slots') return clientSlots;
+    if (request === 'react/jsx-runtime') return { jsx: react.createElement, jsxs: react.createElement, Fragment: 'Fragment' };
+    if (request === '@deepseek-ai/cordis') return cordisMod;
+    if (request === '@deepseek-ai/dsh-client-ui-slots' || request === '@deepseek-ai/dsh-client-ui-slots/client') return clientSlots;
+    if (request.startsWith('@deepseek-ai/dsh-client-')) return bundledClient(request.replace(/\/client$/, ''));
     return requireDsh(request);
   }
-  const rendererManifest = requireDsh('@deepseek-ai/dsh-client-ui-renderer/package.json');
-  const slotsManifest = requireClientSdk('@deepseek-ai/dsh-client-ui-slots/package.json');
-  assert.equal(slotsManifest.version, rendererManifest.version, '客户端夹具必须使用与目标 renderer 同版本的官方 SlotCore');
-  const clientSlots = await import(pathToFileURL(requireClientSdk.resolve('@deepseek-ai/dsh-client-ui-slots')).href);
-  report.clientSdk = { renderer: rendererManifest.version, slots: slotsManifest.version };
-  function bundledClient(name) {
+  function bundledClient(name, resolver = requireDsh) {
     if (bundleCache.has(name)) return bundleCache.get(name);
     let entry;
     window.__ModuleLoader__ = { load(value) { entry = value; } };
-    vm.runInNewContext(fs.readFileSync(requireDsh.resolve(name + '/client'), 'utf8'), { window, console, setTimeout, clearTimeout, queueMicrotask });
+    vm.runInNewContext(fs.readFileSync(resolver.resolve(name + '/client'), 'utf8'), { window, console, setTimeout, clearTimeout, queueMicrotask });
     const value = entry.factory(clientRequire);
     bundleCache.set(name, value);
     return value;
   }
+  const rendererManifest = requireDsh('@deepseek-ai/dsh-client-ui-renderer/package.json');
+  const slotsManifest = requireClientSdk('@deepseek-ai/dsh-client-ui-slots/package.json');
+  assert.equal(slotsManifest.version, rendererManifest.version, '客户端夹具必须使用与目标 renderer 同版本的官方 SlotCore');
+  let slotsEntryFile;
+  try { slotsEntryFile = requireClientSdk.resolve('@deepseek-ai/dsh-client-ui-slots/client'); }
+  catch (_) { slotsEntryFile = requireClientSdk.resolve('@deepseek-ai/dsh-client-ui-slots'); }
+  const slotsEntrySource = fs.readFileSync(slotsEntryFile, 'utf8');
+  if (slotsEntrySource.includes('__ModuleLoader__.load')) {
+    let slotsEntry;
+    window.__ModuleLoader__ = { load(value) { slotsEntry = value; } };
+    vm.runInNewContext(slotsEntrySource, { window, console, setTimeout, clearTimeout, queueMicrotask });
+    clientSlots = slotsEntry.factory(clientRequire);
+  } else {
+    clientSlots = await import(pathToFileURL(slotsEntryFile).href);
+  }
+  report.clientSdk = { renderer: rendererManifest.version, slots: slotsManifest.version };
   const { SlotRegistry } = bundledClient('@deepseek-ai/dsh-client-ui-renderer');
   await mount(SlotRegistry);
   await mount({ inject: ['slots'], apply(scope) {
@@ -802,7 +1009,7 @@ try {
     for (const seat of EXPECTED_IRIS_CLIENT_SEATS) assert.equal(ctx.get('slots').entries(seat).length, 0);
   });
   await check('real providers HTTP exposes cooldown and persistent quota without model calls', async () => {
-    const config = await import('../lib/config.js');
+    const config = await irisImport('lib/config.js');
     const before = modelCalls;
     const provider = config.upsert({ name: 'health fixture', auth: 'none', baseUrl: 'https://health.fixture.invalid/v1',
       mediaProtocol: 'openai-images', models: [{ id: 'fixture-vision', capabilities: ['vision'] }] });
@@ -847,7 +1054,7 @@ try {
     assert.equal(assembly.snapshot().state, 'closed');
     report.runtimeAssembly = { ownedService: true, foreignSignalAborted: true, unloadWaitedForDrain: true,
       closedRejectsNewOperations: true, writerReleased: true };
-    assert.equal(ctx.get('tools').schemas().length, 0);
+    assert.equal(listTools().length, 0);
     assert.equal((await ctx.get('skills').list()).length, 0);
     assert.equal((await fetch(allowedOrigin + '/iris/api/doctor')).status, 404);
   });
@@ -859,7 +1066,7 @@ try {
     await irisFiber.dispose(); await unloadedAssembly.dispose();
     await assert.rejects(unloadedAssembly.coreSnapshotForDsh(), { code: 'IRIS_DSH_RUNTIME_CLOSED' });
     assert.equal(replacement.snapshot().state, 'open');
-    assert.deepEqual(ctx.get('tools').schemas().map(item => item.name).sort(), [...EXPECTED_IRIS_TOOLS].sort());
+    assert.deepEqual(listTools().map(item => item.name).sort(), [...EXPECTED_IRIS_TOOLS].sort());
     assert.deepEqual((await ctx.get('skills').list()).map(item => item.name).sort(), [...EXPECTED_IRIS_SKILLS].sort());
     assert.equal((await fetch(allowedOrigin + '/iris/api/doctor')).status, 200);
     assert.equal((await fetch(allowedOrigin + '/iris/api/core/snapshot')).status, 200);
@@ -871,6 +1078,12 @@ try {
   await check('no external requests or real models', () => assert.equal(blockedRequests, 0));
   report.modelFixtureCalls = modelCalls;
   report.externalRequests = blockedRequests;
+  report.capabilities = {
+    server: report.checks.every(item => item.status === 'pass') ? 'pass' : 'fail',
+    routeAuth: report.routeAuth?.model || 'unknown',
+    clientSlots: report.checks.some(item => item.name.includes('SlotRegistry') && item.status === 'pass') ? 'pass' : 'fail',
+    browserInteraction: 'not-tested-react-mock'
+  };
   snapshot = null;
 } catch (error) {
   report.checks.push({ name: 'setup/completion', status: 'fail', message: error.message });

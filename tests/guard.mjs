@@ -62,4 +62,21 @@ const dead = { headersSent: true, writeHead() { throw new Error('boom'); }, end(
 doesNotThrow(() => wrapped({ method: 'POST', headers: { host: '127.0.0.1:3080', origin: 'http://evil' } }, dead),
   '⑤d 已发送头的连接不得再次写响应头');
 
-console.log('ALL OK —— 请求守卫 5 组断言全部通过：默认回环 / 显式 trusted hosts / 浏览器跨站读写 / 端口敏感 / 包装器');
+/* ---------- ⑥ DSH 0.3.0+ Peer 身份守卫（requireOwnerPeer） ---------- */
+let ownerCalls = 0;
+const ownerWrapped = guarded(() => { ownerCalls++; }, { requireOwnerPeer: true });
+const rLegacy = fakeRes();
+ownerWrapped({ method: 'GET', headers: { host: '127.0.0.1:3080' } }, rLegacy);
+assert(ownerCalls === 1 && rLegacy.status === 0, '⑥a 旧版 DSH 不传 peer 时保持向后兼容放行');
+const rOwner = fakeRes();
+ownerWrapped({ method: 'GET', headers: { host: '127.0.0.1:3080' } }, rOwner, { principal: { kind: 'owner' } });
+assert(ownerCalls === 2 && rOwner.status === 0, '⑥b owner Peer 放行');
+const rViewer = fakeRes();
+ownerWrapped({ method: 'GET', headers: { host: '127.0.0.1:3080' } }, rViewer, { principal: { kind: 'viewer' } });
+assert(ownerCalls === 2 && rViewer.status === 403 && JSON.parse(rViewer.body).error === 'owner access required',
+  '⑥c 非 owner Peer（如 LiveShare viewer）必须 403 拒绝');
+const rNullPeer = fakeRes();
+ownerWrapped({ method: 'GET', headers: { host: '127.0.0.1:3080' } }, rNullPeer, null);
+assert(ownerCalls === 2 && rNullPeer.status === 403, '⑥d 传入 null/缺少 principal 的非 owner peer 必须 403 拒绝');
+
+console.log('ALL OK —— 请求守卫 6 组断言全部通过：默认回环 / 显式 trusted hosts / 浏览器跨站读写 / 端口敏感 / 包装器 / owner Peer');
