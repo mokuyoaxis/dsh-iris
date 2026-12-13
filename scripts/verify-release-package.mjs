@@ -30,6 +30,10 @@ async function check(name, values, cwd, timeoutMs) {
   const elapsedMs = Math.round(performance.now() - started);
   const record = { name, ...result, timedOut, timeoutMs, elapsedMs,
     ...(timedOut ? { timerLatenessMs: Math.max(0, elapsedMs - timeoutMs) } : {}) };
+  const details = path.join(out, name, 'report.json');
+  if (name.startsWith('browser-') && fs.existsSync(details)) {
+    record.browserStartup = JSON.parse(fs.readFileSync(details, 'utf8')).browserStartup;
+  }
   report.checks.push(record); save(); console.log(JSON.stringify(record));
   const succeeded = result.status === 0 && !result.signal && !result.error && !timedOut;
   if (!succeeded) {
@@ -68,9 +72,10 @@ try {
     ['scheduling', ['scripts/verify-scheduling-package.mjs', '--package-root', installed, '--output', path.join(out, 'scheduling')]]
   ];
   for (const [name, values] of checks) await check(name, values, root, 150000);
-  for (const name of ['overview', 'provider-credentials', 'video', 'scheduling', 'vision', 'locate', 'summarize', 'local-tools', 'v033', 'creation']) {
+  const scenarios = ['overview', 'provider-credentials', 'video', 'scheduling', 'vision', 'locate', 'summarize', 'local-tools', 'v033', 'creation'];
+  for (const [index, name] of scenarios.entries()) {
     await check('browser-' + name, ['scripts/verify-local-web-browser.mjs', '--browser-executable', args[7],
-      '--output', path.join(out, 'browser-' + name), '--no-sandbox', '--' + name], harness, 120000);
+      '--output', path.join(out, 'browser-' + name), ...(index === 0 ? ['--cold-start'] : []), '--no-sandbox', '--' + name], harness, 120000);
   }
   report.status = 'passed'; save();
 } catch (error) {

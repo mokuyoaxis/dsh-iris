@@ -37,6 +37,8 @@ import { verifyLocalToolsBrowser } from '../tests/fixtures/local-tools-browser-p
 import { verifyV033Browser } from '../tests/fixtures/v033-browser-probe.mjs';
 
 const args = process.argv.slice(2);
+const coldStart = args[4] === '--cold-start';
+if (coldStart) args.splice(4, 1);
 const visionMode = args.slice(4).find(flag => ['--vision', '--locate', '--summarize'].includes(flag));
 if (visionMode) {
   assert(args.slice(4).every(flag => ['--no-sandbox', visionMode].includes(flag)) && new Set(args.slice(4)).size === args.slice(4).length,
@@ -221,6 +223,126 @@ async function readyRun(id) {
   await wait(() => evaluate(`(() => { const viewer=document.querySelector('#viewer'), run=document.querySelector('#run-view'); return location.hash===${JSON.stringify('#' + id)}&&Boolean(viewer&&run)&&viewer.getAttribute('aria-busy')==='false'&&!run.hidden; })()`), 'real Run ' + id);
 }
 
+function onCdpMessage(event) {
+  const value = JSON.parse(event.data);
+  if (value.id) {
+    const request = pending.get(value.id); if (!request) return;
+    pending.delete(value.id); clearTimeout(request.timer);
+    if (value.error) request.reject(new Error(request.method + ': ' + value.error.message)); else request.resolve(value.result);
+  }
+  if (value.method === 'Runtime.exceptionThrown') report.browserErrors.push(value.params.exceptionDetails.exception?.description || value.params.exceptionDetails.text);
+  if (value.method === 'Log.entryAdded' && /Content Security Policy|Refused to/.test(value.params.entry.text)) report.browserErrors.push(value.params.entry.text);
+  if (value.method === 'Page.javascriptDialogOpening') report.browserErrors.push('Unexpected native dialog');
+  if (value.method === 'Network.requestWillBeSent') {
+    const url = new URL(value.params.request.url);
+    if (url.hash.startsWith('#login=')) url.hash = '#login=[redacted]';
+    report.requests.push({ method: value.params.request.method, url: url.href });
+  }
+  if (value.method === 'Fetch.requestPaused') pausedResponses.push(value.params.requestId);
+  if (value.method === 'Page.lifecycleEvent' && value.params.name === 'load') loadedDocuments.add(value.params.loaderId);
+}
+
+// Keep arbitrary browser output (paths, URLs and credentials) out of the startup summary.
+function stderrCategory(chunk) {
+  const line = chunk.toString('utf8').trimStart().split('\n', 1)[0];
+  if (line.startsWith('DevTools listening on ')) return 'devtools-listening';
+  if (line.includes('dbus/bus.cc')) return 'dbus';
+  return line.match(/:(FATAL|ERROR|WARNING|INFO):/)?.[1] ?? 'other';
+}
+
+async function startBrowser() {
+  const startup = report.browserStartup = { status: 'starting', stage: 'spawn', coldStart,
+    timeoutMs: coldStart ? 20000 : 12000, startedAt: new Date().toISOString() };
+  const started = performance.now(), wall = Date.now(), cpu = process.cpuUsage();
+  const elapsed = () => Math.round(performance.now() - started);
+  const portFile = path.join(profile, 'DevToolsActivePort');
+  const controller = new AbortController(), { signal } = controller;
+  const stop = (status, message) => {
+    if (startup.status !== 'starting') return;
+    startup.status = status;
+    controller.abort(new Error(message));
+  };
+  browser = spawn(executable, ['--headless=new', ...(report.noSandbox ? ['--no-sandbox'] : []), '--disable-gpu',
+    '--disable-dev-shm-usage', '--disable-background-networking', '--disable-extensions', '--disable-sync', '--no-first-run',
+    '--remote-debugging-port=0', '--user-data-dir=' + profile, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'], detached: process.platform !== 'win32' });
+  browser.stderr.pipe(browserLog, { end: false });
+  closed = new Promise(resolve => browser.once('close', (code, signal) => { browserClosed = true; report.browserExit = { code, signal }; resolve(); }));
+  browser.once('spawn', () => {
+    startup.spawnedAfterMs = elapsed();
+    startup.stage = 'port_file';
+  });
+  browser.stderr.once('data', chunk => {
+    if (startup.status !== 'starting') return;
+    startup.firstStderrAfterMs = elapsed();
+    startup.firstStderrCategory = stderrCategory(chunk);
+    save();
+  });
+  browser.once('exit', (code, signal) => {
+    if (startup.status !== 'starting') return;
+    startup.exitBeforeReady = { code, signal, elapsedMs: elapsed() };
+    stop('exited_before_ready', 'Chromium exited before CDP became ready: ' + JSON.stringify(startup.exitBeforeReady));
+  });
+  browser.on('error', error => {
+    report.browserErrors.push(error.message);
+    if (startup.status !== 'starting') return;
+    startup.spawnError = { code: error.code, message: error.message };
+    stop('spawn_failed', 'Chromium startup failed: ' + error.message);
+  });
+
+  // A single deadline covers the port file, target creation, WebSocket and first CDP reply.
+  const timeout = setTimeout(() => stop('timed_out', 'Chromium startup timed out at ' + startup.stage),
+    Math.max(0, startup.timeoutMs - (performance.now() - started)));
+  try {
+    save();
+    let port;
+    while (!port) {
+      signal.throwIfAborted();
+      if (fs.existsSync(portFile)) {
+        startup.portFileAfterMs ??= elapsed();
+        startup.stage = 'port_contents';
+        // The file can be observed between creation and the first complete line.
+        const contents = fs.readFileSync(portFile, 'utf8');
+        if (contents.includes('\n')) {
+          port = Number(contents.split('\n', 1)[0]);
+          assert(Number.isInteger(port) && port > 0 && port <= 65535, 'Invalid DevTools port');
+          break;
+        }
+      }
+      await sleep(80);
+    }
+    startup.portReadyAfterMs = elapsed();
+    startup.stage = 'target';
+    save();
+    const response = await fetch(`http://127.0.0.1:${port}/json/new?about:blank`, { method: 'PUT', signal });
+    assert(response.ok, 'DevTools target HTTP ' + response.status);
+    const target = await response.json();
+    signal.throwIfAborted();
+    startup.targetAfterMs = elapsed();
+    startup.stage = 'websocket';
+    socket = new WebSocket(target.webSocketDebuggerUrl);
+    socket.addEventListener('message', onCdpMessage);
+    socket.addEventListener('error', () => stop('connection_failed', 'DevTools WebSocket error'), { once: true });
+    socket.addEventListener('close', () => stop('connection_failed', 'DevTools WebSocket closed before CDP was ready'), { once: true });
+    const stopped = new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason), { once: true }));
+    await Promise.race([new Promise(resolve => socket.addEventListener('open', resolve, { once: true })), stopped]);
+    startup.webSocketAfterMs = elapsed();
+    startup.stage = 'cdp';
+    report.browser = await Promise.race([cdp('Browser.getVersion'), stopped]);
+    startup.cdpReadyAfterMs = elapsed();
+    startup.status = startup.stage = 'ready';
+    return port;
+  } catch (error) {
+    if (startup.status === 'starting') startup.status = 'connection_failed';
+    throw signal.reason ?? error;
+  } finally {
+    clearTimeout(timeout);
+    Object.assign(startup, { elapsedMs: elapsed(), wallElapsedMs: Date.now() - wall, driverCpuMicros: process.cpuUsage(cpu),
+      portFileExists: fs.existsSync(portFile),
+      process: { pid: browser.pid ?? null, exitCode: browser.exitCode, signalCode: browser.signalCode, closed: browserClosed } });
+    save();
+  }
+}
+
 try {
   await app.execute('flow.init', {});
   if (report.requestRootVersion === 1) await app.execute('execution.init', {});
@@ -237,66 +359,11 @@ try {
     ...(passwordLogin ? { workbenchAuth: { directory: path.join(out, 'password-auth') } } : {}) };
   api = createLocalReadApi(apiOptions); session = await api.start();
   writeLocalApiTokenFile(tokenFile, session.accessToken, dataRoot);
-  const startup = report.browserStartup = { status: 'starting', timeoutMs: 12000, startedAt: new Date().toISOString() };
-  const startupStarted = performance.now(), startupWall = Date.now(), startupCpu = process.cpuUsage();
-  const portFile = path.join(profile, 'DevToolsActivePort');
-  const startupTiming = () => ({ elapsedMs: Math.round(performance.now() - startupStarted), wallElapsedMs: Date.now() - startupWall,
-    driverCpuMicros: process.cpuUsage(startupCpu), portFileExists: fs.existsSync(portFile),
-    process: { pid: browser.pid ?? null, exitCode: browser.exitCode, signalCode: browser.signalCode, closed: browserClosed } });
-  browser = spawn(executable, ['--headless=new', ...(report.noSandbox ? ['--no-sandbox'] : []), '--disable-gpu',
-    '--disable-dev-shm-usage', '--disable-background-networking', '--disable-extensions', '--disable-sync', '--no-first-run',
-    '--remote-debugging-port=0', '--user-data-dir=' + profile, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'], detached: process.platform !== 'win32' });
-  browser.stderr.pipe(browserLog, { end: false });
-  closed = new Promise(resolve => browser.once('close', (code, signal) => { browserClosed = true; report.browserExit = { code, signal }; resolve(); }));
-  browser.once('spawn', () => { startup.spawnedAfterMs = Math.round(performance.now() - startupStarted); });
-  browser.once('exit', (code, signal) => {
-    if (startup.status === 'starting') startup.exitBeforeReady = { code, signal, elapsedMs: Math.round(performance.now() - startupStarted) };
-  });
-  browser.on('error', error => {
-    report.browserErrors.push(error.message);
-    if (startup.status === 'starting') startup.spawnError = { code: error.code, message: error.message };
-  });
-  try {
-    await wait(() => {
-      if (startup.spawnError) { startup.status = 'spawn_failed'; throw new Error('Chromium startup failed: ' + startup.spawnError.message); }
-      if (browser.exitCode !== null || browser.signalCode !== null || browserClosed) {
-        startup.status = 'exited_before_ready';
-        throw new Error('Chromium exited before DevTools became ready: ' + JSON.stringify(startup.exitBeforeReady || report.browserExit));
-      }
-      return fs.existsSync(portFile);
-    }, 'Chromium startup');
-    startup.status = 'ready';
-  } catch (error) {
-    if (startup.status === 'starting') startup.status = 'timed_out';
-    throw error;
-  } finally { Object.assign(startup, startupTiming()); save(); }
-  const port = fs.readFileSync(portFile, 'utf8').split('\n')[0];
-  const target = await (await fetch(`http://127.0.0.1:${port}/json/new?about:blank`, { method: 'PUT' })).json();
-  socket = new WebSocket(target.webSocketDebuggerUrl);
-  await new Promise((resolve, reject) => { socket.addEventListener('open', resolve, { once: true }); socket.addEventListener('error', reject, { once: true }); });
-  socket.addEventListener('message', event => {
-    const value = JSON.parse(event.data);
-    if (value.id) {
-      const request = pending.get(value.id); if (!request) return;
-      pending.delete(value.id); clearTimeout(request.timer);
-      if (value.error) request.reject(new Error(request.method + ': ' + value.error.message)); else request.resolve(value.result);
-    }
-    if (value.method === 'Runtime.exceptionThrown') report.browserErrors.push(value.params.exceptionDetails.exception?.description || value.params.exceptionDetails.text);
-    if (value.method === 'Log.entryAdded' && /Content Security Policy|Refused to/.test(value.params.entry.text)) report.browserErrors.push(value.params.entry.text);
-    if (value.method === 'Page.javascriptDialogOpening') report.browserErrors.push('Unexpected native dialog');
-    if (value.method === 'Network.requestWillBeSent') {
-      const url = new URL(value.params.request.url);
-      if (url.hash.startsWith('#login=')) url.hash = '#login=[redacted]';
-      report.requests.push({ method: value.params.request.method, url: url.href });
-    }
-    if (value.method === 'Fetch.requestPaused') pausedResponses.push(value.params.requestId);
-    if (value.method === 'Page.lifecycleEvent' && value.params.name === 'load') loadedDocuments.add(value.params.loaderId);
-  });
+  const port = await startBrowser();
   await cdp('Runtime.enable'); await cdp('Page.enable'); await cdp('Network.enable'); await cdp('Log.enable');
   await cdp('Page.setLifecycleEventsEnabled', { enabled: true });
   await cdp('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: downloads });
   await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `window.testBlobs=new Set();const create=URL.createObjectURL.bind(URL),revoke=URL.revokeObjectURL.bind(URL);URL.createObjectURL=b=>{const u=create(b);testBlobs.add(u);return u};URL.revokeObjectURL=u=>{testBlobs.delete(u);return revoke(u)}` });
-  report.browser = await cdp('Browser.getVersion');
   await dimensions(1366, 900);
   await cdp('Page.navigate', { url: session.origin + '/#' + chosen.run.id });
   await wait(() => evaluate("document.readyState!=='loading'&&document.querySelector('#connection')?.hidden===false"), 'login mount');
@@ -694,7 +761,7 @@ try {
 } catch (error) {
   report.status = 'failed'; report.failure = error.stack; process.exitCode = 1;
   save();
-  if (socket?.readyState === WebSocket.OPEN) {
+  if (report.browserStartup?.status === 'ready' && socket?.readyState === WebSocket.OPEN) {
     try { report.failureView = await evaluate("({detailsOpen:document.querySelector('#run-details')?.open,disclosure:document.querySelector('#run-details .disclosure')?.textContent,feedback:document.querySelector('#feedback')?.textContent,hash:location.hash,connectionState:document.querySelector('#connection-state')?.textContent,connectionFeedback:document.querySelector('#connections-feedback')?.textContent,selectedConnection:document.querySelector('.connection-item[aria-current=true]')?.dataset.connectionId,toolsOpen:document.querySelector('#connection-tool-details')?.open,toolDisclosure:document.querySelector('#connection-tool-details .disclosure')?.textContent,fieldsetDisabled:document.querySelector('#connection-fields')?.disabled})"); }
     catch (diagnosticError) { report.diagnosticError = diagnosticError.message; }
   }
@@ -704,7 +771,7 @@ try {
   if (socket) socket.close();
   for (const request of pending.values()) { clearTimeout(request.timer); request.reject(new Error('Browser verification ended')); }
   pending.clear();
-  if (browser && !browserClosed) {
+  if (browser?.pid && !browserClosed) {
     report.browserCleanup.signalsRequested.push('SIGTERM');
     try { if (process.platform === 'win32') browser.kill('SIGTERM'); else process.kill(-browser.pid, 'SIGTERM'); }
     catch (error) { if (error.code !== 'ESRCH') throw error; }
