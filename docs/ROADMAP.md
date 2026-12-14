@@ -4,7 +4,7 @@ Iris 的定位是本地优先、Agent 可控的多模态创作工作区：让用
 
 ## 当前状态
 
-**Iris 0.3.6** 支持在 Core Web 作品库跨类别查找流程、任务和关联作品（发布说明见 [0.3.6 发行说明](releases/0.3.6.md)、[0.3.5 发行说明](releases/0.3.5.md)、[0.3.4 发行说明](releases/0.3.4.md)、[0.3.3 发行说明](releases/0.3.3.md)、[0.3.2 历史发行](releases/0.3.2.md)、[0.3.1 历史发行](releases/0.3.1.md) 与 [0.3.0 历史发行](releases/0.3.0.md)，范围定义见 [支持范围](BETA_SCOPE.md)，升级指引见 [升级指南](UPGRADING_0.3.md)，历史版本对照保留于 [0.2.7 发行说明](releases/0.2.7.md)）。它以单个 npm 包 `@mokuyoaxis/dsh-iris` 同时提供 **独立 Core Web 工作台**、**通用 MCP（stdio / Streamable HTTP）**、**Headless CLI** 与 **DSH 原生插件**：
+**Iris 0.3.7** 扩展 DSH 兼容范围，减少重复扫描操作历史，并将 CLI 与 DSH 音乐工具的 HTTP 502 默认重发次数改为零（发布说明见 [0.3.7 发行说明](releases/0.3.7.md)、[0.3.6 发行说明](releases/0.3.6.md)、[0.3.5 发行说明](releases/0.3.5.md)、[0.3.4 发行说明](releases/0.3.4.md)、[0.3.3 发行说明](releases/0.3.3.md)、[0.3.2 历史发行](releases/0.3.2.md)、[0.3.1 历史发行](releases/0.3.1.md) 与 [0.3.0 历史发行](releases/0.3.0.md)，范围定义见 [支持范围](BETA_SCOPE.md)，升级指引见 [升级指南](UPGRADING_0.3.md)，历史版本对照保留于 [0.2.7 发行说明](releases/0.2.7.md)）。它以单个 npm 包 `@mokuyoaxis/dsh-iris` 同时提供 **独立 Core Web 工作台**、**通用 MCP（stdio / Streamable HTTP）**、**Headless CLI** 与 **DSH 原生插件**：
 
 - **全链路媒体与视觉能力**：覆盖图片生成、持久图片导入与 Artifact 改图（含模型级图片协议与 DashScope 原生 Qwen 改图）、ComfyUI 工作流与开放标量参数、视频（t2v/i2v/S2V 及工作台本地抽帧）、TTS 语音合成、音频转写、音乐生成，以及看图问答、长图 OCR（含已完成真机复测的保守跨块边界去重 `boundary-overlap/v0`）、目标定位（含工作台 EXIF 精确 SVG 叠框与零计费一键裁剪）与视频多模态摘要（含工作台抽帧创建）。
 - **模型池、凭据与网络/调度治理**：六类功能支持自动池、手动有序名单或停用（宿主默认视觉与新发现目录模型均需显式确认）；支持 DSH 连接引用与环境变量凭据引用（`apiKeyEnv`）、HTTP(S) 代理节点/有序出口池/供应商绑定、进程内网络 Doctor、有界并发调度及六色能力健康光谱。
@@ -39,7 +39,7 @@ Iris 的定位是本地优先、Agent 可控的多模态创作工作区：让用
 ## 兼容性与限制
 
 - **Node.js 与基础依赖**：Iris 0.3.x 要求 **Node.js ≥22.1.0**（0.2.x 历史版本最低为 22.0.0；DSH 宿主要求更高版本时以宿主为准）。图片处理依赖 `sharp`；视频文件抽帧依赖 `ffmpeg` 与 `ffprobe`（复用已有 Core 帧做摘要时无需这两个工具）；独立 CLI 与 MCP `html-render` HTML 截图需显式指定 Chromium 可执行文件。
-- **DSH 宿主兼容矩阵**：DSH 原生插件在 0.3.3 中扩展至 [兼容矩阵](DSH_COMPATIBILITY.md) 列出的 **25 个准确版本**（覆盖 `0.1.2-rc.1` 至 `0.2.2-rc.5`，含当前 `latest`），宿主差异收敛在 Adapter 与客户端桥接层；`0.2.3-alpha.*` 留待完整宿主认证验收后再评估。
+- **DSH 宿主兼容矩阵**见[已验证的 27 个准确版本](DSH_COMPATIBILITY.md)。0.3.7 新增 `0.3.0-alpha.1` 和 `0.3.0-rc.1`，`0.2.3-alpha.*` 留待完整宿主认证验收后再评估。
 - **已知范围限制**：
   - DSH 工作台与 Headless CLI 共用 Core 的可恢复隔离和恢复入口，legacy `outputs/` 的删除仍永久生效；操作时须区分作品来源（见 [CLI 管理](CLI_MANAGEMENT.md) 与 [工作台作品管理](WORKBENCH_ARTIFACTS.md)）；
   - 模型目录发现仅列出候选项，真实可用性需由用户确认用途并显式验证；
@@ -49,7 +49,7 @@ Iris 的定位是本地优先、Agent 可控的多模态创作工作区：让用
 
 ## 质量要求
 
-- **防重提底线**：Core 仅在供应商明确返回 `not_accepted` 时切换候选；CLI `run music` 和 DSH 原生音乐工具的 HTTP 502 重发默认最多额外重试两次（可能产生额外费用；`retry_502: 0` 可关闭）并保留独立 Task 事实。
+- **防重提底线**。Core 仅在供应商明确返回 `not_accepted` 时切换候选。从 0.3.7 起，CLI `run music` 和 DSH 音乐工具收到 HTTP 502 默认不重发。显式开启重试后每次重发都创建关联 Task，可能重复计费。
 - **单写者与只读纯粹性**：同一物理数据根不得同时出现两个写者；所有 `reader` 查询与页面刷新绝不产生隐式写入或供应商请求。
 - **宿主解耦与隐私保护**：Core 与 Headless CLI 在无 DSH/Cordis 的环境中可独立装载运行；Task、Attempt 与 Artifact 持久记录绝不保存 API Key、私有签名 URL 或宿主绝对路径。
 - **测试与发布门禁**：每项新增行为均需配套失败路径与中断恢复测试；发布前必须通过全量测试、打包白名单审计、仓库外安装消费及跨平台 CI 矩阵验证。

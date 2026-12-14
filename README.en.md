@@ -24,7 +24,7 @@ Iris brings media model providers, creative workflows, and generated outputs int
 Built on a shared Core engine, Iris offers four entry points: a **standalone Web workbench**, a **generic MCP server**, a **headless CLI**, and a **native DSH plugin**. Core manages credentials, tasks, and artifacts, while you decide exactly which capabilities each client can access.
 
 > [!NOTE]
-> This documentation covers **Iris 0.3.6** ([release notes](docs/releases/0.3.6.md) · [scope & compatibility](docs/BETA_SCOPE.md) · [changelog](CHANGELOG.md)). If you are upgrading from an older release, read the [upgrade guide](docs/UPGRADING_0.3.md) first. Before publication, run directly from source or a local package archive.
+> This documentation covers **Iris 0.3.7** ([release notes](docs/releases/0.3.7.md) · [scope & compatibility](docs/BETA_SCOPE.md) · [changelog](CHANGELOG.md)). If you are upgrading from an older release, read the [upgrade guide](docs/UPGRADING_0.3.md) first. Before publication, run directly from source or a local package archive.
 
 | What you want to do | Recommended entry | Availability |
 |---|---|---|
@@ -51,13 +51,13 @@ The Iris workbench pairs a clean light interface with subtle iris accents, light
 
 - **Unified multimodal toolkit**: Supports image generation and editing, ComfyUI workflows, t2v/i2v/s2v video, durable music, speech synthesis, audio transcription, single-image vision, and long-image OCR—alongside zero-cost local utilities for cropping, pixel diffing, video frame and tail-frame extraction, audio-video muxing, and HTML screenshots.
 - **Per-function model pools**: Configure each of the six capabilities with **automatic selection**, a **manually ordered list**, or **disabled**. Automatic pools only use confirmed, healthy models in a stable order; failover triggers only when a provider clearly rejects acceptance, and existing tasks keep their original model binding.
-- **Auditable, retry-safe creative history**: Core persists every Run, Task, Attempt, and Artifact relation with read-only lineage views and one-click cross-mode handoffs. You can inspect original requests, save selections, and build on past outputs. Core pauses when acceptance is uncertain. **Music exception** — CLI `run music` and the native DSH music tool default to up to two extra generation requests after HTTP 502. Each may incur charges. Set `retry_502: 0` to disable retries. [Workbench and MCP music flows](docs/MUSIC.md) submit at most once per run.
+- **Auditable, retry-safe creative history**: Core persists every Run, Task, Attempt, and Artifact relation with read-only lineage views and one-click cross-mode handoffs. You can inspect original requests, save selections, and build on past outputs. Core pauses when acceptance is uncertain. Starting in 0.3.7, CLI `run music` and the native DSH music tool stop after HTTP 502 by default. Setting `retry_502` to 1–5 allows extra requests that may incur additional charges. [Core Workbench and MCP music flows](docs/MUSIC.md) submit at most once per run.
 - **Scoped MCP access**: Each MCP connection defines its own media groups, tool allowlist, and operation scopes (`read`, `create`, `execute`, `stop`), served over stdio or `/mcp` Streamable HTTP against the same Core instance.
 - **Explicit plugin extensions**: Extend Iris with custom provider protocols, multimodal durable operations, host-owned schema auto-forms, workbench pages, settings forms, and artifact renderers. The bundled [contact sheet plugin](docs/CONTACT_SHEET.md) shows an end-to-end durable workflow, and you can bootstrap your own from the [plugin starter](docs/PLUGIN_DEVELOPMENT.md) or [Wan Provider template](templates/provider-starter/README.md).
 
 ### Current entry-point coverage
 
-| Capability | DSH / standalone CLI (0.3.6) | Core Web / MCP (0.3.6) |
+| Capability | DSH / standalone CLI (0.3.7) | Core Web / MCP (0.3.7) |
 |---|---|---|
 | Image generation, import, editing, and selection | Available | Available (text-to-image requires a generation-enabled root; Web selection and opt-in MCP `iris_core_select_run`) |
 | Speech synthesis and transcription | Available | Available in v3 / v4 / v5 roots |
@@ -76,7 +76,7 @@ The Iris workbench pairs a clean light interface with subtle iris accents, light
 Initialize a **new private directory** for a fresh 0.3 workbench (older 0.2.x workspaces are not migrated automatically; existing 0.3.0–0.3.2 roots work as-is—back up before writing new 0.3.3 recipes):
 
 ```bash
-npm install @mokuyoaxis/dsh-iris@0.3.6
+npm install @mokuyoaxis/dsh-iris@0.3.7
 
 IRIS_PREVIEW="$HOME/.iris/preview"
 mkdir -p "$IRIS_PREVIEW"
@@ -103,10 +103,10 @@ See the [Core quickstart](docs/CORE_QUICKSTART.md) and [Agent Core guide](docs/A
 
 ### DSH plugin
 
-Verify that `dsh --version` matches one of the **25 verified versions** (`0.1.2-rc.1` through `0.2.2-rc.5`) in the [compatibility matrix](docs/DSH_COMPATIBILITY.md), with Node.js ≥22.1.0 (follow the host Node requirement for DSH `0.2.2-*`) and `pnpm` on your PATH:
+Verify that `dsh --version` matches one of the **27 verified versions** (including `0.3.0-alpha.1` and `0.3.0-rc.1`) in the [compatibility matrix](docs/DSH_COMPATIBILITY.md), with Node.js ≥22.1.0 (the two new hosts require `^24.22.3 || >=26.13.1` and DSH `0.2.2-*` requires ≥24.9.0) and `pnpm` on your PATH:
 
 ```bash
-dsh plugin --profile web add @mokuyoaxis/dsh-iris@0.3.6
+dsh plugin --profile web add @mokuyoaxis/dsh-iris@0.3.7
 dsh web
 ```
 
@@ -126,7 +126,7 @@ See the [user guide](user_guide.md) for full details, or hand the [Agent quickst
 Install directly in any project without DSH:
 
 ```bash
-npm install @mokuyoaxis/dsh-iris@0.3.6
+npm install @mokuyoaxis/dsh-iris@0.3.7
 npx dsh-iris --help
 ```
 
@@ -171,7 +171,7 @@ Captured from an Android browser connected to DSH running inside Termux/PRoot De
 | Workbench & access | [Login](docs/WORKBENCH_LOGIN.md) · [Core Web](docs/LOCAL_WEB.md) · [MCP](docs/MCP.md) · [Core Skills](docs/CORE_SKILLS.md) |
 | Models & workflows | [Providers, pools & spectrum](docs/PROVIDER_SETTINGS.md) · [Prompt optimizer](docs/PROMPT_OPTIMIZER.md) · [Images / ComfyUI](docs/IMAGE_GENERATION.md) · [Video flows](docs/VIDEO_FLOWS.md) · [Speech / transcription](docs/AUDIO_FLOWS.md) · [Music](docs/MUSIC.md) · [Vision & OCR](docs/VISION_FLOWS.md) · [Task semantics](docs/TASK_SEMANTICS.md) |
 | Extensions | [Plugin contract](docs/PLUGINS.md) · [Startup](docs/PLUGIN_STARTUP.md) · [Panel & themes](docs/PANEL_EXTENSIONS.md) · [Contact sheet](docs/CONTACT_SHEET.md) |
-| Releases & internals | [0.3.6 release notes](docs/releases/0.3.6.md) · [0.3.5 release notes](docs/releases/0.3.5.md) · [0.3.4 release notes](docs/releases/0.3.4.md) · [0.3.3 release notes](docs/releases/0.3.3.md) · [0.3.2 release notes](docs/releases/0.3.2.md) · [0.3.1 release notes](docs/releases/0.3.1.md) · [0.3.0 release notes](docs/releases/0.3.0.md) · [Upgrade guide](docs/UPGRADING_0.3.md) · [0.2.7 history](docs/releases/0.2.7.md) · [CHANGELOG](CHANGELOG.md) · [ROADMAP](docs/ROADMAP.md) · [Architecture](docs/ARCHITECTURE.md) |
+| Releases & internals | [0.3.7 release notes](docs/releases/0.3.7.md) · [0.3.6 release notes](docs/releases/0.3.6.md) · [0.3.5 release notes](docs/releases/0.3.5.md) · [0.3.4 release notes](docs/releases/0.3.4.md) · [0.3.3 release notes](docs/releases/0.3.3.md) · [0.3.2 release notes](docs/releases/0.3.2.md) · [0.3.1 release notes](docs/releases/0.3.1.md) · [0.3.0 release notes](docs/releases/0.3.0.md) · [Upgrade guide](docs/UPGRADING_0.3.md) · [0.2.7 history](docs/releases/0.2.7.md) · [CHANGELOG](CHANGELOG.md) · [ROADMAP](docs/ROADMAP.md) · [Architecture](docs/ARCHITECTURE.md) |
 
 The DSH package includes [`iris-use`](.dsh/skills/iris-use/SKILL.md), [`iris-compose-media`](.dsh/skills/iris-compose-media/SKILL.md), and [`iris-verify-ui`](.dsh/skills/iris-verify-ui/SKILL.md).
 

@@ -1,4 +1,4 @@
-# Headless CLI（0.3.6）
+# Headless CLI（0.3.7）
 
 `dsh-iris` CLI 支持在完全脱离 DSH 宿主的环境下运行，通过显式传入 `--data-root`（物理数据根绝对路径）与私有 `--provider-config`，完成本地媒体处理、多模态生成、视觉分析、任务恢复与数据维护。
 
@@ -7,14 +7,14 @@
 
 ## 安装与入口
 
-以下安装命令适用于 0.3.6 发布后。发布前请使用源码或本地候选归档。
+以下安装命令适用于 0.3.7 发布后。发布前请使用源码或本地候选归档。
 
 ```bash
-npm install @mokuyoaxis/dsh-iris@0.3.6
+npm install @mokuyoaxis/dsh-iris@0.3.7
 npx dsh-iris --help
 ```
 
-项目内安装 `@mokuyoaxis/dsh-iris@0.3.6` 时，`dsh-iris` 不会自动加入全局 `PATH`，因此以下示例统一使用 `npx dsh-iris ...`；从已执行 `npm ci` 的源码仓库直接运行时，将 `npx dsh-iris` 替换为 `node bin/dsh-iris.js`。要求 **Node.js ≥22.1.0**（若从旧版升级，请先阅读 [升级指南](UPGRADING_0.3.md)）。
+项目内安装 `@mokuyoaxis/dsh-iris@0.3.7` 时，`dsh-iris` 不会自动加入全局 `PATH`，因此以下示例统一使用 `npx dsh-iris ...`；从已执行 `npm ci` 的源码仓库直接运行时，将 `npx dsh-iris` 替换为 `node bin/dsh-iris.js`。要求 **Node.js ≥22.1.0**（若从旧版升级，请先阅读 [升级指南](UPGRADING_0.3.md)）。
 
 ## 配置查询、网络与离线诊断
 
@@ -72,7 +72,7 @@ npx dsh-iris media mux \
 | `run video` | `{prompt, size?, duration?, img_data_url?, first_frame_path?, model_ref?}` | 支持 t2v/i2v（以及 S2V，见[CLI 管理](CLI_MANAGEMENT.md)），产物为 `video/mp4` |
 | `run tts` | `{text, voice?, model_ref?}` | 同步完成型，交付 `audio/mpeg` / `audio/wav` 到 `generated-audio` |
 | `run transcribe` | `{audio_url \| audio_path, model_ref?}` | 上传型异步；`audio_path` 在取得写权与原 Attempt 后临时上传，签名 URL 不落盘，产出 `text/plain` |
-| `run music` | `{prompt, model_ref?, retry_502?}` | 支持 `music-gen` 协议；遇 HTTP 502 默认最多额外重试 2 次（可能产生额外费用，可设 `retry_502: 0` 关闭），见[音乐生成](MUSIC.md) |
+| `run music` | `{prompt, model_ref?, retry_502?, retry_delay_ms?, timeout_ms?}` | 从 0.3.7 起，HTTP 502 后默认不重发（`retry_502: 0`）。显式设为 1–5 可在同一模型上额外生成，可能重复计费。见[音乐生成](MUSIC.md) |
 | `vision <look\|locate\|ocr\|summarize>` | 文本/图片路径或 Core `artifact_id` | 纯文件分析无需数据根；引用 Core 产物或主动音轨转写需 `--data-root`，见[独立视觉 CLI](VISION_CLI.md) |
 
 ```bash

@@ -27,7 +27,7 @@ Core 供应商页与 DSH 统一显示“Chat Completions（内嵌音频）”。
 
 - **HTTP 路由**：`GET/HEAD /api/v0/music-models`（列出已配置音乐候选与协议）、`POST /api/v0/music`（保存音乐 Run，接受 `{ modelRef, prompt, timeoutMs?, retriedFromRunId? }` 与 `Idempotency-Key`，绝不触发生成），产物复用 `/api/v0/artifacts/:id/audio` 与 `/api/v0/runs/:id/download`。
 - **MCP `music` 分组**：在连接中心显式勾选 `music` 分组后开放 `iris_core_music_models`、`iris_core_create_music` 与 `iris_core_audio`（已有连接绝不静默扩权）。
-- **严格单次有限提交与知情重试血缘**：与 legacy CLI `run music` 不同，Core `music/v0` 的每一次 `continue` 至多向 Provider 提交 **1 次**（不暗中循环重试 HTTP 502），确保 1 Run = 1 Task = 1 次可追溯计费事件。如需基于失败或已完成的音乐 Run 重试，可在工作台点击「带原描述新建重试草稿」或在创建时传入 `retriedFromRunId`，新 Run 与其产物将通过 `retried-from` 关系边与原记录链接并呈现在只读血缘视图中。
+- **知情重试**。Core Web 和 MCP 的 `music/v0` 每个 Run 至多提交一次。收到 HTTP 502 后不重发，也不接受 `retry_502` 参数。如需基于失败或已完成的音乐 Run 重试，可在工作台点击「带原描述新建重试草稿」或在创建时传入 `retriedFromRunId`，新 Run 与其产物将通过 `retried-from` 关系边与原记录链接并呈现在只读血缘视图中。
 
 ## 通过 DSH 或工作台生成
 
@@ -57,7 +57,7 @@ dsh-iris assignments set \
 dsh-iris run music \
   --data-root /absolute/path/iris-data \
   --provider-config /absolute/path/providers.json \
-  --input '{"prompt":"轻快钢琴配乐，期望约30秒，无人声","retry_502":2,"retry_delay_ms":5000,"timeout_ms":300000}'
+  --input '{"prompt":"轻快钢琴配乐，期望约30秒，无人声","timeout_ms":300000}'
 ```
 
 已有模型可用 `models caps` 设置功能标签，并用 `models music-protocol` 设置 `musicProtocol`。这些命令只修改指定配置并保留私有备份，不请求生成。
@@ -69,10 +69,12 @@ dsh-iris run music \
 | 参数 | 默认值 | 含义 |
 |---|---:|---|
 | `timeout_ms` | 300000 | 单次请求上限，范围 1–3600000 毫秒；不是音乐时长 |
-| `retry_502` | 2 | HTTP 502 后额外生成次数，范围 0–5；0 关闭，默认最多提交3次 |
+| `retry_502` | 0 | HTTP 502 后额外生成次数，范围 0–5。省略、DSH 表单留空或填 0 均不重发 |
 | `retry_delay_ms` | 5000 | 502 后等待时间，范围 0–60000 毫秒 |
 
-仅收到 HTTP 502 时按本次参数重试，同一失败模型重新生成，不自动切换来源。每次重发创建关联的新 Task；上游可能已经生成音乐，因此重试可能消耗额外额度。超时、其他 HTTP 状态、文字响应和交付失败不触发这项重试。供应商配额以其实际政策为准。
+**从 0.3.7 起，CLI `run music` 与 DSH 音乐工具收到 HTTP 502 后默认停止。** 502 无法证明上游未受理。先核对原 Task 与供应商记录，避免重复生成和计费。
+
+只有显式设置 `retry_502` 为 1–5 才会在收到 HTTP 502 后向同一模型重发。每次重发新建 Task，通过 `retriedFrom` 关联上一次提交。设为 `2` 可恢复旧策略，连续 502 时共提交 3 次。提交次数不代表实际扣费次数。超时、连接重置、其他 HTTP 状态、纯文字响应和交付失败均不触发这项重试。
 
 完整音频已缓存但本地交付失败时，使用工作台“重新取回作品”或 `task redeliver` 恢复，不重新生成。手动 `task retry` 是一次新的知情生成，需要重新提供描述；不要在 Agent 外层再增加重试循环。
 

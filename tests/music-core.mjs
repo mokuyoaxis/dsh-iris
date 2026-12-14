@@ -60,9 +60,21 @@ try {
   duplicate.choices.push(...response.choices);
   assert.equal(musicArtifactsFromResponse(duplicate).length, 1);
 
+  for (const input of [{}, { retry_502: 0 }]) {
+    statuses = [502, 502, 502];
+    const before = calls;
+    const failed = await run(input);
+    assert.equal(calls - before, 1, '省略 retry_502 或设为 0 时不重发');
+    assert.deepEqual(failed.taskIds, [failed.task.id]);
+    assert.equal(failed.retries, 0);
+    assert.equal(failed.task.lastError.httpStatus, 502);
+    assert.equal(failed.task.acceptance, 'unknown');
+  }
+
   statuses = [502, 502, 200];
-  const generated = await run();
-  assert.equal(calls, 3);
+  const beforeSuccess = calls;
+  const generated = await run({ retry_502: 2 });
+  assert.equal(calls - beforeSuccess, 3);
   assert.equal(generated.retries, 2);
   assert.equal(generated.task.deliveryState, 'ready');
   assert.equal(generated.task.capability, 'music');
@@ -83,28 +95,41 @@ try {
   assert.deepEqual(readCoreArtifactBytes(dataRoot, artifact.id).bytes, FAKE_WAV);
   assert.equal(providerForTaskFromCatalog(catalog, generated.task).mediaProtocol, 'gemini-web-music');
 
-  statuses = [502, 502, 502];
-  const exhausted = await run({ retry_502: 1 });
-  assert.equal(exhausted.retries, 1);
-  assert.equal(exhausted.task.lastError.httpStatus, 502);
+  for (const retry_502 of [2, 5]) {
+    statuses = Array(retry_502 + 1).fill(502);
+    const before = calls;
+    const exhausted = await run({ retry_502 });
+    assert.equal(calls - before, retry_502 + 1);
+    assert.equal(exhausted.retries, retry_502);
+    assert.equal(exhausted.task.lastError.httpStatus, 502);
+    assert.equal(exhausted.task.acceptance, 'unknown');
+  }
   statuses = [503];
   const before503 = calls;
-  assert.equal((await run()).retries, 0);
+  assert.equal((await run({ retry_502: 2 })).retries, 0);
   assert.equal(calls - before503, 1, '503不套用502重试策略');
-  statuses = [502];
-  assert.equal((await run({ retry_502: 0 })).retries, 0);
   statuses = []; badBody = true;
-  assert.equal((await run()).task.artifactIds.length, 0);
+  assert.equal((await run({ retry_502: 2 })).task.artifactIds.length, 0);
   badBody = false;
 
   const fixtureFetch = global.fetch;
+  global.fetch = async () => {
+    calls++;
+    throw Object.assign(new Error('connection reset'), { code: 'ECONNRESET' });
+  };
+  const beforeReset = calls;
+  const reset = await run({ retry_502: 2 });
+  assert.equal(reset.task.acceptance, 'unknown');
+  assert.equal(reset.retries, 0);
+  assert.equal(calls - beforeReset, 1);
+
   global.fetch = async (_url, init) => new Promise((resolve, reject) => {
     calls++;
     const timer = setTimeout(() => resolve(new Response(JSON.stringify(response))), 200);
     init.signal.addEventListener('abort', () => { clearTimeout(timer); reject(init.signal.reason); }, { once: true });
   });
   const beforeTimeout = calls;
-  const timed = await run({ timeout_ms: 10 });
+  const timed = await run({ timeout_ms: 10, retry_502: 2 });
   assert.equal(timed.task.lastError.category, 'timeout');
   assert.equal(timed.retries, 0);
   assert.equal(calls - beforeTimeout, 1);
@@ -113,7 +138,7 @@ try {
   statuses = [502];
   const cancelWait = new AbortController();
   const cancelTimer = setTimeout(() => cancelWait.abort(), 20);
-  const waitInput = normalizeGenerationInput('music', { prompt: 'fixture music', retry_delay_ms: 1000 });
+  const waitInput = normalizeGenerationInput('music', { prompt: 'fixture music', retry_502: 2, retry_delay_ms: 1000 });
   const beforeCanceledWait = calls;
   try {
     await assert.rejects(generateMusicTask({ runner: createProviderTaskRunner(runtime), candidates,
@@ -133,7 +158,7 @@ try {
       return { bytes: FAKE_WAV.length };
     }
   } });
-  const normalized = normalizeGenerationInput('music', { prompt: 'fixture music' });
+  const normalized = normalizeGenerationInput('music', { prompt: 'fixture music', retry_502: 2 });
   const lost = await generateMusicTask({ runner: createProviderTaskRunner(runtime),
     candidates: [{ ...candidates[0], adapter: interrupted }], providerInput: normalized.providerInput, options: normalized.musicOptions });
   assert.equal(lost.task.outcome, 'succeeded');

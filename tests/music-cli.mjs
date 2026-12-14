@@ -44,8 +44,17 @@ try {
   const listed = cli(['models', 'list', '--provider-config', file]);
   assert.equal(listed.models.find(model => model.id === 'gemini-music').musicProtocol, 'gemini-web-music');
   assert.equal(cli(['config', 'check', '--provider-config', file]).valid, true);
+  for (const options of [{}, { retry_502: 0 }]) {
+    fs.writeFileSync(stateFile, JSON.stringify({ calls: 0, statuses: [502, 502, 502] }));
+    const single = cli(runArgs({ prompt: 'fixture single', retry_delay_ms: 0, ...options }), 1);
+    assert.equal(state().calls, 1);
+    assert.equal(single.task.lastError.httpStatus, 502);
+    assert.equal(single.task.acceptance, 'unknown');
+    assert.equal(single.retries, 0);
+    assert.deepEqual(single.taskIds, [single.task.id]);
+  }
   fs.writeFileSync(stateFile, JSON.stringify({ calls: 0, statuses: [502, 200] }));
-  const result = cli(runArgs({ prompt: 'fixture music', retry_delay_ms: 0 }));
+  const result = cli(runArgs({ prompt: 'fixture music', retry_502: 2, retry_delay_ms: 0 }));
   assert.equal(result.task.capability, 'music');
   assert.equal(result.task.deliveryState, 'ready');
   assert.equal(result.retries, 1);
@@ -67,10 +76,12 @@ try {
   const beforeProbe = state().calls;
   assert.equal(cli(['models', 'test', 'gateway::gemini-music', '--provider-config', file, '--capability', 'music-gen']).skipped, true);
   assert.equal(state().calls, beforeProbe);
-  fs.writeFileSync(stateFile, JSON.stringify({ calls: beforeProbe, statuses: [502, 502] }));
-  const failed = cli(runArgs({ prompt: 'fixture failure', retry_502: 1, retry_delay_ms: 0 }), 1);
+  fs.writeFileSync(stateFile, JSON.stringify({ calls: beforeProbe, statuses: [502, 502, 502] }));
+  const failed = cli(runArgs({ prompt: 'fixture failure', retry_502: 2, retry_delay_ms: 0 }), 1);
+  assert.equal(state().calls - beforeProbe, 3);
   assert.equal(failed.task.lastError.httpStatus, 502);
-  assert.equal(failed.retries, 1);
+  assert.equal(failed.retries, 2);
+  assert.equal(failed.task.retriedFrom, failed.taskIds[1]);
   assert.deepEqual(read().other, { keep: true });
   assert.deepEqual(read().assignments['image-gen'], ['gateway::gemini-image']);
   assert.equal(fs.existsSync(home), false, 'headless 不初始化个人DSH配置');

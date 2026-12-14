@@ -23,14 +23,15 @@ const ctx = { tools: services.tools, skills: services.skills, get: name => servi
   inject(names, callback) { if (names.every(name => services[name])) callback(this); },
   effect(callback) { const dispose = callback(); if (typeof dispose === 'function') disposers.push(dispose); return () => {}; } };
 const originalFetch = global.fetch;
-let calls = 0;
+let calls = 0, statuses = [];
 global.fetch = async (url, init) => {
   assert.equal(String(url), 'https://music.fixture.invalid/v1/chat/completions');
   assert.equal(JSON.parse(init.body).model, 'gemini-music');
   calls++;
-  return new Response(JSON.stringify(calls === 1 ? { error: { message: 'fixture upstream error' } }
+  const status = statuses.shift() ?? 200;
+  return new Response(JSON.stringify(status === 502 ? { error: { message: 'fixture upstream error' } }
     : { choices: [{ message: { content: '[audio](data:audio/wav;base64,' + FAKE_WAV.toString('base64') + ')' } }] }),
-    { status: calls === 1 ? 502 : 200 });
+    { status });
 };
 async function request(url, body) {
   const req = new EventEmitter(); req.method = body ? 'POST' : 'GET'; req.url = url;
@@ -51,10 +52,24 @@ try {
   await apply(ctx);
   const tool = registered.find(item => item.name === 'iris_generate_music');
   assert(tool);
-  const rendered = await tool.execute({ prompt: 'fixture music', retry_delay_ms: 0 }, {});
+  assert.match(tool.parameters.properties.retry_502.description, /default 0.*charge/);
+  statuses = [502, 502, 502];
+  await assert.rejects(tool.execute({ prompt: 'fixture single', retry_delay_ms: 0 }, {}),
+    /已重试0次.*502.*可能重复计费/);
+  assert.equal(calls, 1);
+  statuses = [502, 200];
+  const rendered = await tool.execute({ prompt: 'fixture music', retry_502: 2, retry_delay_ms: 0 }, {});
   assert.match(rendered, /重试1次/);
   assert.match(rendered, /\[♪ 音乐播放\]\(\/iris\/api\/core\/artifact\/artifact_[a-f0-9]{24}\/media\)/);
-  assert.equal(calls, 2);
+  assert.equal(calls, 3);
+  for (const [retry_502, expected] of [['', 1], ['0', 1], ['2', 3]]) {
+    statuses = [502, 502, 502];
+    const before = calls;
+    const response = await request('/iris/api/actions/music', { prompt: 'fixture form', retry_502, retry_delay_ms: 0 });
+    assert.equal(response.status, 400);
+    assert.match(JSON.parse(response.bytes).error, /502.*可能重复计费/);
+    assert.equal(calls - before, expected);
+  }
   const generated = await request('/iris/api/actions/music', { prompt: 'fixture API music', retry_502: 0 });
   assert.equal(generated.status, 200, generated.bytes.toString());
   const result = JSON.parse(generated.bytes);

@@ -4,7 +4,15 @@
 
 ## [Unreleased]
 
-（尚无未发布变更）
+## [0.3.7] - 2026-12-13
+
+**Iris 0.3.7** 扩展 DSH 兼容范围，减少操作历史的重复读取，并调整音乐生成的重试默认值。详见[发行说明](docs/releases/0.3.7.md)。
+
+- DSH 新增支持 `0.3.0-alpha.1` 和 `0.3.0-rc.1`，共 [27 个准确版本](docs/DSH_COMPATIBILITY.md)。新宿主上的 API 与媒体路由要求所有者身份，无头渲染保留独立的本地访问限制。
+- Core 在启动恢复、调度和历史查询中复用当次扫描结果。历史查询分批让出执行时间，并在连接断开后停止后续批次。
+- 实包验收记录 Chromium 启动各阶段耗时，首场允许 20 秒，后续每场仍为 12 秒，计时覆盖首次 CDP 响应。
+
+- CLI `run music` 与 DSH 音乐工具的 `retry_502` 默认值从 `2` 改为 `0`，避免 HTTP 502 后无意重发。仍可显式设置 0–5 次，重发可能重复计费。Core Web 与 MCP 音乐流程保持单次提交。见[升级说明](docs/UPGRADING_0.3.md)。
 
 ## [0.3.6] - 2026-12-12
 
@@ -630,7 +638,8 @@ Iris 0.2.0 要求 Node.js ≥ 22.0.0，DSH 插件仅支持 `0.2.0-rc.2`；旧宿
 - 上传采用流式限额、临时 `.part` 文件和原子落盘，失败时会清理未完成文件。
 - 修改状态的路由拒绝明确的跨站请求，媒体文件继续使用随机能力令牌访问。
 
-[Unreleased]: https://github.com/mokuyoaxis/dsh-iris/compare/v0.3.6...HEAD
+[Unreleased]: https://github.com/mokuyoaxis/dsh-iris/compare/v0.3.7...HEAD
+[0.3.7]: https://github.com/mokuyoaxis/dsh-iris/compare/v0.3.6...v0.3.7
 [0.3.6]: https://github.com/mokuyoaxis/dsh-iris/compare/v0.3.5...v0.3.6
 [0.3.5]: https://github.com/mokuyoaxis/dsh-iris/compare/v0.3.4...v0.3.5
 [0.3.4]: https://github.com/mokuyoaxis/dsh-iris/compare/v0.3.3...v0.3.4

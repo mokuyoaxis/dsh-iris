@@ -62,11 +62,16 @@ let tree = render();
 const chooser = tree.find(node => node.type === 'select');
 const options = nodes(chooser).filter(node => node.type === 'option');
 assert.deepEqual(options.map(node => node.props.value), ['', assigned], 'Music选择器只展示功能分配名单');
-tree.find(node => node.type === 'input' && node.props.placeholder === '2（0关闭，最多5）').props.onChange({ target: { value: '0' } });
-tree = render();
-tree.find(node => node.type === 'button' && node.props.className === 'iris-act-run').props.onClick();
-await new Promise(setImmediate);
-assert.deepEqual(requests.at(-1), { url: '/iris/api/actions/music', body: { prompt: 'fixture music', retry_502: '0' } });
+const field = definition.fields.find(item => item.key === 'retry_502');
+assert.match(field.label, /可能重复计费/);
+assert.match(field.placeholder, /默认 0 次/);
+for (const retry_502 of ['2', '', '0']) {
+  render().find(node => node.type === 'input' && node.props.placeholder === field.placeholder)
+    .props.onChange({ target: { value: retry_502 } });
+  render().find(node => node.type === 'button' && node.props.className === 'iris-act-run').props.onClick();
+  await new Promise(setImmediate);
+  assert.deepEqual(requests.at(-1), { url: '/iris/api/actions/music', body: { prompt: 'fixture music', retry_502 } });
+}
 tree = render();
 const audio = tree.find(node => node.type === 'audio');
 assert.equal(audio.props.src, '/iris/api/core/artifact/fixture/media');

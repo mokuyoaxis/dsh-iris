@@ -2,9 +2,9 @@
 
 Iris与DSH的版本号独立。安装前运行 `dsh --version`，并核对要安装的Iris版本；发布状态见 [README](../README.md)。
 
-## Iris 0.3.7（开发候选）
+## Iris 0.3.7
 
-在 0.3.3 建立的 25 个准确版本基础上，0.3.7 候选新增 **2 个准确 DSH 版本**（`0.3.0-alpha.1`、`0.3.0-rc.1`），将受支持的准确宿主版本扩充至 **27 个**。
+在 0.3.3 建立的 25 个准确版本基础上，0.3.7 新增 **2 个准确 DSH 版本**（`0.3.0-alpha.1`、`0.3.0-rc.1`），将受支持的准确宿主版本扩充至 **27 个**。
 
 - **WebServer Peer Auth 适配**：DSH `0.3.0-*` 的 `@deepseek-ai/dsh-host-webserver` 默认要求 `WebRoute.auth = 'required'`。Iris 的 `/iris/api` 与 `/iris/media` 显式声明 `auth: 'required'` 并在 `peer` 存在时仅放行 `owner` Peer（非 owner 如 LiveShare `viewer` 返回 `403`，旧版不传 `peer` 时保持向后兼容）；无头 HTML 渲染路由 `/iris/render` 显式声明 `auth: 'anonymous'`，仍受宿主 `Connection` 来源栅栏、Iris 回环守卫、单次随机临时目录、`sandbox` CSP 与 `GET/HEAD`-only 保护。
 - **Node.js 要求**：Iris 独立 Core / CLI / MCP / 旧版 DSH 维持最低 **Node.js ≥22.1.0**；运行在 DSH `0.2.2-*`（`>=24.9.0`）或 `0.3.0-*`（`^24.22.3 || >=26.13.1`）内时遵循宿主 Node 要求（CI 使用 Ubuntu 24.04 + Node `24.22.3` 对齐验证）。
@@ -12,7 +12,7 @@ Iris与DSH的版本号独立。安装前运行 `dsh --version`，并核对要安
 
 | DSH 版本线 | 新增的准确版本 | 备注 |
 |---|---|---|
-| 0.3.0 | `0.3.0-alpha.1`、`0.3.0-rc.1` | 0.3.7 候选新增（Cordis `~4.2.0-alpha.4` / `~4.2.0`，DSH 宿主自身声明 Node `^24.22.3 || >=26.13.1`） |
+| 0.3.0 | `0.3.0-alpha.1`、`0.3.0-rc.1` | 0.3.7 新增（Cordis `~4.2.0-alpha.4` / `~4.2.0`，DSH 宿主自身声明 Node `^24.22.3 || >=26.13.1`） |
 
 ## Iris 0.3.3
 
@@ -121,10 +121,10 @@ alpha.1发布时稳定通道为0.2.7。沿用声明不代表本次alpha重新实
 
 ## 安装与升级
 
-Iris 0.3.7 候选在 [0.3.3 建立的 25 个准确宿主版本](#iris-033) 基础上扩充至 **27 个准确版本**（新增 `0.3.0-alpha.1`、`0.3.0-rc.1`，详见[Iris 0.3.7（开发候选）](#iris-037开发候选)）。当前已发布的稳定版本仍为 `0.3.6`（25 个准确版本）；历史环境可继续安装 `0.3.6`、`0.3.5`、`0.3.4`、`0.3.3`、`0.3.2`、`0.3.1`、`0.3.0` 或 `0.2.7` 及对应数据根。
+Iris 0.3.7 支持 [0.3.3 列出的 25 个宿主版本](#iris-033)及[本版新增的两个版本](#iris-037)。0.3.7 发布前请使用源码或本地候选归档，发布后可按以下命令安装。历史环境请按相应版本的兼容范围和数据根要求安装。
 
 ```bash
-dsh plugin --profile web add @mokuyoaxis/dsh-iris@0.3.6
+dsh plugin --profile web add @mokuyoaxis/dsh-iris@0.3.7
 ```
 
 使用其他profile时替换 `web`。更新后检查服务端装载、刷新Web客户端，并查看Iris工作台的 [宿主诊断](HOST_DOCTOR.md)。alpha.3及之后的DSH改善了插件更新与热加载，但仍以实际装载结果为准。

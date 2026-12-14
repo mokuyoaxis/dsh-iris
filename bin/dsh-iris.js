@@ -152,6 +152,7 @@ function usage() {
     '  dsh-iris run video --data-root <absolute-path> --provider-config <absolute-path> --input <json>',
     '  dsh-iris run tts --data-root <absolute-path> --provider-config <absolute-path> --input <json>',
     '  dsh-iris run music --data-root <absolute-path> --provider-config <absolute-path> --input <json>',
+    '    retry_502 in --input sets extra requests after HTTP 502 (0–5, default 0). Each retry may incur another charge.',
     '  dsh-iris run transcribe --data-root <absolute-path> --provider-config <absolute-path> --input <json>',
     '  dsh-iris task inspect <id> --data-root <absolute-path>',
     '  dsh-iris task list --data-root <absolute-path>',

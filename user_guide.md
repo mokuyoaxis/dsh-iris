@@ -1,20 +1,20 @@
 # dsh-iris 用户指南
 
-本指南面向 **Iris 0.3.6** 的 **DSH 原生插件**与 **独立 CLI** 入口。若你使用独立 Core Web 工作台与通用 MCP，请转至[Core 快速开始](docs/CORE_QUICKSTART.md)。发布说明与版本升级请参阅 [README](README.md)、[0.3 升级指南](docs/UPGRADING_0.3.md)、[0.3.6 发行说明](docs/releases/0.3.6.md) 与 [CHANGELOG](CHANGELOG.md)。
+本指南面向 **Iris 0.3.7** 的 **DSH 原生插件**与 **独立 CLI** 入口。若你使用独立 Core Web 工作台与通用 MCP，请转至[Core 快速开始](docs/CORE_QUICKSTART.md)。发布说明与版本升级请参阅 [README](README.md)、[0.3 升级指南](docs/UPGRADING_0.3.md)、[0.3.7 发行说明](docs/releases/0.3.7.md) 与 [CHANGELOG](CHANGELOG.md)。
 
 ## 安装
 
-安装前请确认环境满足 **Node.js ≥22.1.0**（DSH 宿主要求更高版本时以宿主为准）、PATH 中可用 `pnpm`，且 `dsh --version` 属于[兼容矩阵](docs/DSH_COMPATIBILITY.md)中列出的 **25 个**受支持 DSH 版本（`0.1.2-rc.1` 至 `0.2.2-rc.5`）。
+安装前请确认环境满足 **Node.js ≥22.1.0**（DSH 宿主要求更高版本时以宿主为准）、PATH 中可用 `pnpm`，且 `dsh --version` 属于[兼容矩阵](docs/DSH_COMPATIBILITY.md)中列出的 **27 个**受支持 DSH 版本（含 `0.3.0-alpha.1` 和 `0.3.0-rc.1`）。
 
 将固定版本加入 DSH 的 Web profile 并启动（发布前验证请使用源码或本地归档）：
 
 ```bash
-dsh plugin --profile web add @mokuyoaxis/dsh-iris@0.3.6
+dsh plugin --profile web add @mokuyoaxis/dsh-iris@0.3.7
 dsh web
 ```
 
 > [!IMPORTANT]
-> 安装或市场搜索时请认准完整包名 **`@mokuyoaxis/dsh-iris`**（无 scope 的 `dsh-iris` 是另一款插件）。若只下载本地归档可运行 `npm pack @mokuyoaxis/dsh-iris@0.3.6`。
+> 安装或市场搜索时请认准完整包名 **`@mokuyoaxis/dsh-iris`**（无 scope 的 `dsh-iris` 是另一款插件）。若只下载本地归档可运行 `npm pack @mokuyoaxis/dsh-iris@0.3.7`。
 
 - 浏览器默认打开 `http://127.0.0.1:3080`；若启动日志输出了一次性认证参数，请使用完整 URL 打开。
 - 插件会在下一次启动 DSH 时装载（运行前可通过 `dsh --profile web --dump-config` 确认包含 `@mokuyoaxis/dsh-iris` 与唯一 ID `mokuyoaxis-dsh-iris`，profile 机制见 [DSH 官方文档](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/user/develop/basic/publish.md)）。
@@ -25,7 +25,7 @@ dsh web
 无需 DSH，直接在自己的项目中安装使用：
 
 ```bash
-npm install @mokuyoaxis/dsh-iris@0.3.6
+npm install @mokuyoaxis/dsh-iris@0.3.7
 npx dsh-iris --help
 ```
 
@@ -100,7 +100,7 @@ Iris 支持两类主流媒体调用路径：
 
 配置音乐服务时，添加对应模型并确认 **音乐** 用途，将协议设为 **Chat Completions（内嵌音频）**（要求响应正文中返回 MP3/WAV data URL），再启用自动池或加入手动名单即可。
 
-默认情况下，音乐生成在遇到明确 HTTP 502 时会自动额外重试最多两次（即最多共提交三次，**可能产生额外费用**；可用 `retry_502: 0` 关闭）。完整参数与 CLI 用法见 [音乐生成](docs/MUSIC.md)。
+从 0.3.7 起，DSH 音乐工具与 CLI `run music` 收到 HTTP 502 后默认停止。表单中的额外生成次数可留空或填 `0`。上游可能已经受理请求，填 `1–5` 允许重发，**可能重复计费**。完整参数与 CLI 用法见[音乐生成](docs/MUSIC.md)。
 
 ## 从旧工作台显式导入
 
