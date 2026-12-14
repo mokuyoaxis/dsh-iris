@@ -45,6 +45,16 @@ export async function verifyWebCreationBrowser({ out, cdp, evaluate, click, wait
   async function status(text) {
     await wait(() => evaluate(`document.querySelector('#status-title').textContent===${JSON.stringify(text)}&&document.querySelector('#viewer').getAttribute('aria-busy')==='false'`), 'creation status ' + text);
   }
+  async function refreshHistory() {
+    // The viewer can be ready while the previous history request still owns the button.
+    const enabled = () => evaluate("!document.querySelector('#refresh').disabled");
+    await wait(enabled, 'history refresh enabled');
+    const start = report.requests.length;
+    await click('#refresh');
+    await wait(() => report.requests.slice(start).some(request =>
+      request.method === 'GET' && new URL(request.url).pathname === '/api/v0/runs'), 'history refresh requested');
+    await wait(enabled, 'history refresh finished');
+  }
   async function promptField(id, text) {
     const expression = '(field => {field.value=' + JSON.stringify(text)
       + ';field.dispatchEvent(new Event("input",{bubbles:true}));})(document.getElementById(' + JSON.stringify(id) + '))';
@@ -179,7 +189,7 @@ export async function verifyWebCreationBrowser({ out, cdp, evaluate, click, wait
     result.checks.push('two explicit observations preserve one async Task and one submit');
 
     await fresh('creation-unknown-core', { mode: 'unknown' }); await input('未知受理保留原任务。'); await click('#start-edit'); await status('需要核对原任务');
-    const unknownPosts = posts().length; await click('#refresh');
+    const unknownPosts = posts().length; await refreshHistory();
     await check('unknown acceptance stays explicit and disables accidental resubmission', "document.querySelector('#start-edit').disabled&&document.querySelector('#status-message').textContent.includes('可能已经计费')");
     assert.equal(posts().length, unknownPosts); assert.equal(fixture.calls.submit.length, 1);
 
@@ -197,7 +207,7 @@ export async function verifyWebCreationBrowser({ out, cdp, evaluate, click, wait
     for (const prompt of ['第一个尚未执行的流程。', '切换到第二个尚未执行的流程。']) waitingRuns.push((await app.execute('flow.create', {
       source_artifact_id: loadingSource.id, model_ref: FLOW_MODEL, prompt
     })).run.id);
-    await click('#refresh'); await wait(() => evaluate("document.querySelectorAll('.history-item').length===2"), 'two unstarted Runs');
+    await refreshHistory(); await wait(() => evaluate("document.querySelectorAll('.history-item').length===2"), 'two unstarted Runs');
     await click('[data-run-id="' + waitingRuns[0] + '"]'); await readyRun(waitingRuns[0]);
     await wait(() => evaluate("!document.querySelector('#start-edit').disabled"), 'first unstarted Run actionable');
     const beforeRunSwitch = posts().length;
