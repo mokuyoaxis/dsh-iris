@@ -167,6 +167,11 @@ async function documentLoaded() {
     return frame.id === expected.frameId && Boolean(loader) && loadedDocuments.has(loader);
   }, expected.method + ' document load');
 }
+async function waitForMount(label) {
+  // The previous document can still have a theme when Page.reload returns.
+  await documentLoaded();
+  await wait(() => evaluate("Boolean(document.documentElement?.dataset.theme)"), label);
+}
 async function evaluate(expression) {
   const result = await cdp('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
   if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description || result.exceptionDetails.text);
@@ -713,7 +718,7 @@ try {
   await click('#paste-panel>summary');
   await evaluate(`document.querySelector('#token').value=${JSON.stringify(session.accessToken)}`); await click('#connect'); await readyRun(chosen.run.id);
   await cdp('Page.reload');
-  await wait(() => evaluate("Boolean(document.documentElement.dataset.theme)"), 'reload mount'); await readyRun(chosen.run.id);
+  await waitForMount('reload mount'); await readyRun(chosen.run.id);
   await check('reload validates the retained tab login and restores the original Run', `location.hash===${JSON.stringify('#' + chosen.run.id)}&&document.querySelector('#connection').hidden&&!document.querySelector('#token').value&&Object.keys(localStorage).every(k=>k==='iris.panel.appearance.v0')&&sessionStorage.getItem('iris.workbench.session.v0')===${JSON.stringify(session.accessToken)}`);
   const oldPort = Number(new URL(session.origin).port);
   await api.dispose(); api = createLocalReadApi(apiOptions); session = await api.start({ port: oldPort });
@@ -749,7 +754,7 @@ try {
     assert.deepEqual(report.browserErrors, [], 'recovery has no uncaught browser exceptions or dialogs');
   }
   if (args.includes('--creation')) {
-    await verifyWebCreationBrowser({ out, cdp, evaluate, click, wait, chooseToken, readyRun, report, save, tree,
+    await verifyWebCreationBrowser({ out, cdp, evaluate, click, wait, waitForMount, chooseToken, readyRun, report, save, tree,
       dimensions, measure, capture, pausedResponses, restart: async (root, executionPorts, providerConfigPath, modes = {}) => {
         const port = Number(new URL(session.origin).port); await api.dispose();
         api = createLocalReadApi({ dataRoot: root, serveWorkbench: true, allowExecution: true, allowSelection: true,

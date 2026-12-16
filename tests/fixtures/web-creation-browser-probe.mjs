@@ -9,7 +9,7 @@ import { listCoreTasks } from '../../lib/core-tasks.js';
 import { FLOW_MODEL, FLOW_SOURCE, FLOW_RESULT, imageFlowFixture, readFlowEvents } from './image-flow-fixture.mjs';
 
 /** Real production controls, real local storage/HTTP; only Provider execution is controlled. */
-export async function verifyWebCreationBrowser({ out, cdp, evaluate, click, wait, chooseToken, readyRun,
+export async function verifyWebCreationBrowser({ out, cdp, evaluate, click, wait, waitForMount, chooseToken, readyRun,
   report, save, tree, dimensions, measure, capture, restart, pausedResponses }) {
   const result = report.creation = { status: 'running', checks: [], actualPaidCalls: 0, roots: [] }, apps = [];
   let session, root, fixture, app, tokens = 0;
@@ -24,7 +24,7 @@ export async function verifyWebCreationBrowser({ out, cdp, evaluate, click, wait
     const token = path.join(out, 'creation-token-' + ++tokens); writeLocalApiTokenFile(token, session.accessToken, root);
     const retained = await evaluate(`sessionStorage.getItem('iris.workbench.session.v0')===${JSON.stringify(session.accessToken)}`);
     if (keepHash) await cdp('Page.reload'); else await cdp('Page.navigate', { url: session.origin + '/' });
-    await wait(() => evaluate("Boolean(document.documentElement.dataset.theme)"), 'creation mount');
+    await waitForMount('creation mount');
     if (!retained) {
       await wait(() => evaluate("!document.querySelector('#connection').hidden&&!document.querySelector('#connect').disabled"), 'new service login'); await chooseToken(token);
     }
