@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createApplicationRuntime } from '../lib/application-runtime.js';
 import { createConnectionPair, readConnectionGrants } from '../lib/core-connections.js';
+import { runArtifactRoles } from '../lib/core-lineage.js';
 import { commitFlowCreation, flowId, prepareFlowCreation, updateFlowRun } from '../lib/flow-store.js';
 import { createLocalReadApi } from '../lib/local-api.js';
 import { FLOW_BINDING, FLOW_MODEL, FLOW_SOURCE, imageFlowFixture, readFlowEvents } from './fixtures/image-flow-fixture.mjs';
@@ -61,6 +62,11 @@ try {
     ocr: { taskId: ocrBase.ocr.taskId, claimed: true }, output: ocrOutRef, report: ocrReportRef
   });
   const originMusicRunId = flowId('run');
+  const frames = [ocrBase.source, completed.output];
+  assert.deepEqual(runArtifactRoles({ sources: [...frames, frames[0]] }).get(source.id), ['source']);
+  const modelOnly = flowId('artifact');
+  const summary = commitFlowCreation(dataRoot, prepareFlowCreation({ recipe: 'summarize/v0', providerBinding: FLOW_BINDING,
+    sources: frames, input: { model_ref: 'fixture::' + modelOnly, frame_artifact_ids: frames.map(ref => ref.artifactId) } }));
   const originMusicTaskId = flowId('task');
   const originMusicArtId = flowId('artifact');
   const retriedMusic = commitFlowCreation(dataRoot, prepareFlowCreation({ recipe: 'music/v0', providerBinding: FLOW_BINDING,
@@ -89,7 +95,30 @@ try {
     assert.equal(ids(first).includes(oldest.id), false);
     assert.deepEqual(await page({ kind: 'image', q: ' \t ' }), first);
     assert.deepEqual(ids(await page({ kind: 'image', q: oldest.id.toUpperCase() })), [oldest.id]);
-    assert.deepEqual(ids(await page({ kind: 'image', q: completed.output.artifactId })), [oldest.id]);
+    const output = completed.output.artifactId;
+    const hit = await page({ kind: 'image', q: '  ' + output.toUpperCase() + ' ' });
+    assert.deepEqual(ids(hit), [oldest.id]);
+    assert.deepEqual(hit.runs[0].matchRoles, ['output', 'selection']);
+    delete hit.runs[0].matchRoles;
+    assert.deepEqual(await page({ kind: 'image', q: output.slice(1) }), hit);
+    assert.deepEqual(await page({ kind: 'image', q: oldest.id }), hit);
+    assert.deepEqual((await page({ kind: 'image', selection: 'selected' })).runs, hit.runs);
+    assert.equal((await page({ q: unselected.compare.artifactId })).total, 0);
+    const byModel = await page({ q: modelOnly });
+    assert.deepEqual(ids(byModel), [summary.id]);
+    assert.ok(!('matchRoles' in byModel.runs[0]));
+    const byFrame = await page({ kind: 'summarize', q: output });
+    assert.deepEqual(byFrame.runs[0].matchRoles, ['source']);
+    let cursor;
+    for (let i = 0; i < 2; i++) {
+      const params = { kind: 'image', limit: 1, ...(cursor ? { cursor } : {}) };
+      const exact = await page({ ...params, q: source.id });
+      assert.deepEqual(exact.runs[0].matchRoles, ['source']);
+      assert.equal(Boolean(exact.nextCursor), i === 0);
+      cursor = exact.nextCursor;
+      delete exact.runs[0].matchRoles;
+      assert.deepEqual(exact, await page({ ...params, q: source.id.slice(1) }));
+    }
     assert.deepEqual(new Set(ids(await page({ kind: 'image', q: source.id }))), new Set([oldest.id, unselected.id]));
     assert.deepEqual(await page({ kind: 'image', q: 'PRIVATE_GALLERY_PROMPT' }), {
       contractVersion: 0, total: 0, counts: { all: 0, selected: 0, unselected: 0 }, runs: [], nextCursor: null
@@ -106,12 +135,15 @@ try {
 
     // Extended copyable IDs + kind=all cross-category search (still excluding private prompt/text).
     assert.deepEqual(ids(await page({ kind: 'all', q: completed.edit.taskId })), [oldest.id]);
-    assert.deepEqual(ids(await page({ kind: 'all', q: completed.comparison.artifactId })), [oldest.id]);
-    assert.deepEqual(ids(await page({ kind: 'all', q: ocrReportRef.artifactId })), [ocrRun.id]);
+    for (const [q, id, role] of [[completed.comparison.artifactId, oldest.id, 'comparison'],
+      [ocrReportRef.artifactId, ocrRun.id, 'report'], [originMusicArtId, retriedMusic.id, 'retried-from']]) {
+      const result = await page({ kind: 'all', q });
+      assert.deepEqual(ids(result), [id]);
+      assert.deepEqual(result.runs[0].matchRoles, [role]);
+    }
     assert.deepEqual(ids(await page({ kind: 'all', q: ocrRun.ocr.taskId })), [ocrRun.id]);
     assert.deepEqual(ids(await page({ kind: 'all', q: originMusicRunId })), [retriedMusic.id]);
     assert.deepEqual(ids(await page({ kind: 'all', q: originMusicTaskId })), [retriedMusic.id]);
-    assert.deepEqual(ids(await page({ kind: 'all', q: originMusicArtId })), [retriedMusic.id]);
     assert.deepEqual(ids(await page({ kind: 'all', q: speech.speak.taskId })), [speech.id]);
     assert.equal((await page({ kind: 'all', q: 'gallery-search' })).total, 135);
     assert.equal((await page({ kind: 'all', q: 'PRIVATE_GALLERY_PROMPT' })).total, 0);
@@ -141,6 +173,8 @@ try {
     assert.equal(scopedList.status, 200);
     assert.deepEqual(new Set(ids(scopedList.body)), new Set([oldest.id, unselected.id]));
     assert.equal((await request('/runs?q=edit', { headers: scoped })).status, 403);
+    assert.equal((await request('/runs?q=' + output, { headers: scoped })).status, 403);
+    assert.ok(scopedList.body.runs.every(run => !('matchRoles' in run)));
   } finally {
     fs.openSync = openSync;
     fs.readFileSync = readFileSync;

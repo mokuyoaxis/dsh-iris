@@ -360,6 +360,7 @@ dt { color:var(--muted); } dd { margin:0; overflow-wrap:anywhere; } .run-details
 .gallery-cover img { width:100%; height:100%; object-fit:cover; }
 .gallery-cover>span { font-size:13px; font-weight:400; color:var(--muted); position:absolute; }
 .gallery-info { padding:12px 14px; } .gallery-info strong { display:block; font-size:13px; font-weight:550; }
+.gallery-match { display:block; margin-top:6px; font-size:13px; line-height:1.5; }
 .gallery-info p { color:var(--muted); font-size:12px; margin-top:5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .empty-collection { border:1px dashed var(--line); text-align:center; padding:70px 24px; border-radius:12px; }
 .empty-collection>span { font-size:44px; color:var(--purple); } .empty-collection p { font-size:13px; margin-top:8px; }

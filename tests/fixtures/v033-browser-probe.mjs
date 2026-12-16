@@ -10,8 +10,8 @@ import { commitFlowCreation, prepareFlowCreation } from '../../lib/flow-store.js
 import { writeLocalApiTokenFile } from '../../lib/local-api.js';
 import { ffmpegAvailable } from '../../lib/media-probe.js';
 import { definePlugin, createCorePluginRegistry } from '../../lib/plugins.js';
-import { FLOW_SOURCE } from './image-flow-fixture.mjs';
-import { AUDIO_WAV } from './audio-flow-fixture.mjs';
+import { FLOW_BINDING, FLOW_MODEL, FLOW_SOURCE } from './image-flow-fixture.mjs';
+import { AUDIO_WAV, SPEECH_MODEL, TRANSCRIBE_MODEL, audioFlowFixture } from './audio-flow-fixture.mjs';
 
 /** Real Chromium probe for 0.3.3: video i2v/s2v UI, music/v0 + informed retry lineage, outbox overview, and Host-Owned Schema Auto Form. */
 export async function verifyV033Browser({ out, cdp, evaluate, click, wait, chooseToken, report, save, dimensions, measure, capture, restart }) {
@@ -128,12 +128,18 @@ export async function verifyV033Browser({ out, cdp, evaluate, click, wait, choos
     }
   }), { mode: 0o600 });
 
-  const app = createApplicationRuntime({ dataRoot: root });
+  const app = createApplicationRuntime({ dataRoot: root, ...audioFlowFixture() });
   const registry = await createCorePluginRegistry({ plugins: [autoFormPlugin] });
   try {
     await app.execute('flow.init', {});
     await app.execute('execution.init', { video: true });
-    await app.execute('artifact.import', { image_bytes: FLOW_SOURCE });
+    const { artifact: image } = await app.execute('artifact.import', { image_bytes: FLOW_SOURCE });
+    const speech = await app.execute('creation.speech', { key: crypto.randomUUID(), value: { modelRef: SPEECH_MODEL, text: '作品库' } });
+    const { run: voice } = await app.execute('flow.continue', { run_id: speech.flow.run.id });
+    for (let i = 0; i < 2; i++) {
+      await app.execute('creation.transcribe', { key: crypto.randomUUID(),
+        value: { modelRef: TRANSCRIBE_MODEL, sourceArtifactId: voice.output.artifactId } });
+    }
     const seededAudio = (await app.execute('creation.audio', { key: crypto.randomUUID(), bytes: AUDIO_WAV, mediaType: 'audio/wav' })).artifact;
     let seededVideo = null;
     if (ffmpegAvailable()) {
@@ -188,6 +194,11 @@ export async function verifyV033Browser({ out, cdp, evaluate, click, wait, choos
     const { run: music } = await app.execute('flow.inspect', { run_id: musicId });
     const input = { model_ref: music.input.model_ref, prompt: music.input.prompt };
     await app.run('writer', rt => rt.run('execute', ({ dataRoot }) => {
+      for (let i = 0; i < 21; i++) {
+        commitFlowCreation(dataRoot, prepareFlowCreation({ providerBinding: FLOW_BINDING,
+          source: { artifactId: image.id, sha256: image.digest.value },
+          input: { model_ref: FLOW_MODEL, source_artifact_id: image.id, prompt: 'gallery page', n: 1 } }));
+      }
       for (let i = 0; i < 41; i++) {
         const intent = prepareFlowCreation({ recipe: music.recipe, providerBinding: music.providerBinding, input });
         intent.createdAt = new Date(Date.parse(music.createdAt) + 1000 + i).toISOString();
@@ -205,6 +216,12 @@ export async function verifyV033Browser({ out, cdp, evaluate, click, wait, choos
     await measure('v035-gallery-image-320');
     await dimensions(390, 844);
     await measure('v035-gallery-image-390');
+    const labels = "document.querySelectorAll('#gallery-grid .gallery-match')";
+    await field('#gallery-search', image.id);
+    await wait(() => evaluate(`${galleryIdle}&&${labels}.length===20&&!${more}.hidden`), 'image source matches the first page');
+    await click('#gallery-more');
+    await wait(() => evaluate(`${galleryIdle}&&${labels}.length===21&&${more}.hidden`), 'image source matches both pages');
+    await check('each image card describes the matching source', `[...${cards}].every(n=>n.getAttribute('aria-description')==='匹配作品 · 用作来源')`);
     // Pasting a music artifact ID while on default image tab offers one-click cross-category search.
     const artifactSearch = music.output.artifactId.toUpperCase();
     await field('#gallery-search', artifactSearch);
@@ -212,10 +229,28 @@ export async function verifyV033Browser({ out, cdp, evaluate, click, wait, choos
     await click('#gallery-search-all');
     await wait(() => evaluate(`${galleryIdle}&&${cards}.length===1&&${feedback}==='找到 1 个流程'&&document.querySelector('[data-gallery-kind="all"]').getAttribute('aria-pressed')==='true'&&document.querySelector('#gallery-filters').hidden`), 'all-category shortcut switches to kind=all and finds music run');
     await check('all-category search finds the original music run', `Boolean(document.querySelector('[data-gallery-run="${musicId}"]'))`);
+    await check('music output role is visible', `${labels}[0].innerText==='匹配作品 · 本流程产出'`);
     await field('#gallery-search', music.music.taskId);
-    await wait(() => evaluate(`${galleryIdle}&&${cards}.length===1&&${feedback}==='找到 1 个流程'&&Boolean(document.querySelector('[data-gallery-run="${musicId}"]'))`), 'all-category search also matches copyable taskId');
+    await wait(() => evaluate(`${galleryIdle}&&${labels}.length===0&&${cards}.length===1&&${feedback}==='找到 1 个流程'&&Boolean(document.querySelector('[data-gallery-run="${musicId}"]'))`), 'taskId search drops the artifact role');
+    await field('#gallery-search', voice.output.artifactId);
+    await wait(() => evaluate(`${galleryIdle}&&${labels}.length===3`), 'shared audio returns three matches');
+    for (const width of [1366, 390, 320]) {
+      await dimensions(width, 844);
+      await measure('gallery-shared-audio-' + width);
+      await check('two sources precede the original speech at ' + width,
+        `[...${labels}].map(n=>n.innerText).join('|')==='匹配作品 · 用作来源|匹配作品 · 用作来源|匹配作品 · 本流程产出'&&${cards}[2].dataset.galleryRun==='${voice.id}'`);
+    }
+    await evaluate(`${cards}[2].querySelector('button').focus()`);
+    const enter = { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 };
+    await cdp('Input.dispatchKeyEvent', { ...enter, type: 'keyDown', text: '\r' });
+    await cdp('Input.dispatchKeyEvent', { ...enter, type: 'keyUp' });
+    await status('语音已就绪');
+    await check('Enter opens the original speech', `location.hash.slice(1)==='${voice.id}'`);
+    await click('#media-tab');
+    await wait(() => evaluate(`${galleryIdle}&&${labels}.length===3`), 'return restores shared audio matches');
+    await dimensions(390, 844);
     await field('#gallery-search', '');
-    await wait(() => evaluate(`${galleryIdle}&&${cards}.length===20`), 'clearing all-category search restores unfiltered all-category page');
+    await wait(() => evaluate(`${galleryIdle}&&${labels}.length===0&&${cards}.length===20`), 'clearing search drops all match labels');
     await click('[data-gallery-kind="music"]');
     await wait(() => evaluate(`${galleryIdle}&&${cards}.length===20&&${feedback}.includes('43')`), 'gallery shows the first 20 of 43 music runs');
     await check('the target run is beyond the first gallery page', `!document.querySelector('[data-gallery-run="${musicId}"]')`);
@@ -245,7 +280,7 @@ export async function verifyV033Browser({ out, cdp, evaluate, click, wait, choos
     await wait(() => evaluate(`${galleryIdle}&&${cards}.length===1&&${feedback}==='找到 1 个流程'`), 'search finds an older run by its output artifact');
     await check('superseded gallery search is aborted', 'window.obsoleteSearchSignal.aborted');
     await evaluate(`(async()=>{window.finishObsoleteSearch(); await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));})()`);
-    await check('late search response cannot replace the current results', `${cards}.length===1&&${feedback}==='找到 1 个流程'&&${more}.hidden`);
+    await check('late search response cannot replace the current results', `${cards}.length===1&&${labels}[0].innerText==='匹配作品 · 本流程产出'&&${feedback}==='找到 1 个流程'&&${more}.hidden`);
     assert.equal(musicCalls, 2, 'gallery search must never call the music provider');
     await measure('v035-gallery-search-mobile');
     await click('#gallery-grid .gallery-card button');

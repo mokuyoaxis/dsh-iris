@@ -70,6 +70,19 @@ Bearer、Host/Origin 与 CSP 是不同边界，不能相互替代。静态预览
 
 `GET /runs` 的 `q` 上限为 128 个 UTF-16 代码单元。去除首尾空白后，按不区分大小写的子串匹配流程 ID、关联 Task ID、模型标识、流程类型，以及流程中关联的素材、产出、对比图、OCR 报告、所选作品与重试来源 ID（不搜索私有 Prompt 或正文内容）。空查询等同于普通列表。游标与原类别、选择筛选和查询一同使用。查询仅读取本地流程记录，范围限于上述字段。
 
+工作台所有者的 `q` 经上述规范化后为完整 Artifact ID（`artifact_` 加 24 位十六进制字符）时，列表项可包含 `matchRoles`。仅按作品引用全等匹配，按 `source`（含多来源）、`output`、`comparison`（已生成）、`selection`、`report`、`retried-from` 的顺序去重。重试来源只说明搜索命中，不增加血缘关系。仅模型名命中、片段查询、普通列表和流程详情均省略此字段。受限连接携带 `q` 仍返回 403。
+
+例如，搜索已选用的图片产出时，同一条 `runs[]` 摘要包含以下字段（其余字段略）。
+
+```json
+{
+  "recipe": "image-edit/v0",
+  "output": { "artifactId": "artifact_0123456789abcdef01234567" },
+  "selection": { "artifactId": "artifact_0123456789abcdef01234567" },
+  "matchRoles": ["output", "selection"]
+}
+```
+
 流程列表分批校验和读取。批次之间可以处理其他已授权的读取请求，连接断开后会结束该列表的扫描。
 
 上传累积读取限制使用现有 `MAX_IMPORT_IMAGE_BYTES = 20 MiB`，不能只相信 Content-Length；最终交给 `readImportImage({imageBytes}, signal)` 检查实际格式和静态图片要求。连接关闭、超量与解析失败不留下临时可服务文件，不把 filename 当服务器路径。并发上传上限 1，超过返回忙；用户显式重试复用原 Key。
