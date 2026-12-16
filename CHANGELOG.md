@@ -4,6 +4,14 @@
 
 ## [Unreleased]
 
+## [0.3.8] - 2026-12-16
+
+**Iris 0.3.8** 帮助你从多条流程中找到作品的出处。详见[发行说明](docs/releases/0.3.8.md)。
+
+- 作品库按完整作品 ID 搜索时，卡片显示用作来源、本流程产出、对比图、已选用、报告或重试来源。保留原有排序和分页。
+- 工作台所有者的列表查询可在命中项上读到 `matchRoles`。普通查询、受限连接和磁盘格式保持不变。
+- Chromium 验收在页面重载后等待新文档挂载，再检查主题与登录状态。
+
 ## [0.3.7] - 2026-12-13
 
 **Iris 0.3.7** 扩展 DSH 兼容范围，减少操作历史的重复读取，并调整音乐生成的重试默认值。详见[发行说明](docs/releases/0.3.7.md)。
@@ -638,7 +646,8 @@ Iris 0.2.0 要求 Node.js ≥ 22.0.0，DSH 插件仅支持 `0.2.0-rc.2`；旧宿
 - 上传采用流式限额、临时 `.part` 文件和原子落盘，失败时会清理未完成文件。
 - 修改状态的路由拒绝明确的跨站请求，媒体文件继续使用随机能力令牌访问。
 
-[Unreleased]: https://github.com/mokuyoaxis/dsh-iris/compare/v0.3.7...HEAD
+[Unreleased]: https://github.com/mokuyoaxis/dsh-iris/compare/v0.3.8...HEAD
+[0.3.8]: https://github.com/mokuyoaxis/dsh-iris/compare/v0.3.7...v0.3.8
 [0.3.7]: https://github.com/mokuyoaxis/dsh-iris/compare/v0.3.6...v0.3.7
 [0.3.6]: https://github.com/mokuyoaxis/dsh-iris/compare/v0.3.5...v0.3.6
 [0.3.5]: https://github.com/mokuyoaxis/dsh-iris/compare/v0.3.4...v0.3.5

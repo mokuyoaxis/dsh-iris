@@ -1,4 +1,4 @@
-# 升级到 Iris 0.3（当前 0.3.7）
+# 升级到 Iris 0.3（当前 0.3.8）
 
 Iris 0.3 将独立 Core 工作台、通用 MCP、持久媒体与视觉流程、零计费本地工具、只读作品血缘、网络出口、有界调度与显式插件整合进正式版，同时保留原生 DSH 插件与独立 CLI。
 
@@ -8,6 +8,12 @@ Iris 0.3 将独立 Core 工作台、通用 MCP、持久媒体与视觉流程、�
 - **确认入口与位置**：提前确认目标 DSH profile 或独立项目路径，以及现有数据根、私有供应商配置、认证目录与连接目录位置。使用 DSH 时请核对[兼容矩阵](DSH_COMPATIBILITY.md)中的 **27 个准确版本**，`0.2.3-alpha.*` 暂未纳入。
 - **排空并备份**：等待在途任务完成后再正常停止旧写者，并做好配置、数据根与凭据目录的备份。请勿手动删除租约、任务或旧工作区。
 - **保留历史任务身份**：记下已受理或状态未知任务的原 UUID。升级、刷新或重连后，始终通过原 ID 只读查询进度，不要直接重新生成。
+
+## 从 0.3.7 升级到 0.3.8
+
+按原命令启动即可。数据根、MCP 授权、DSH 兼容范围和音乐重试默认值均保持不变。回退到 0.3.7 后仍可使用原数据，作品库不再显示匹配原因。
+
+若自行解析 `GET /api/v0/runs`，请允许列表项带有可选字符串数组 `matchRoles`。只有工作台所有者按完整作品 ID 搜索且命中引用时才返回该字段。详见 [API 契约](LOCAL_API_CONTRACT.md)。
 
 ## 从 0.3.6 升级到 0.3.7
 
@@ -70,10 +76,10 @@ CLI `run music`、DSH 原生音乐工具和对应表单将 `retry_502` 的默认
 
 ```bash
 # 原生 DSH 插件（替换为实际使用的 profile；发布前请使用源码或本地归档）
-dsh plugin --profile web add @mokuyoaxis/dsh-iris@0.3.7
+dsh plugin --profile web add @mokuyoaxis/dsh-iris@0.3.8
 
 # 独立 CLI / Core 项目
-npm install @mokuyoaxis/dsh-iris@0.3.7
+npm install @mokuyoaxis/dsh-iris@0.3.8
 npx dsh-iris --help
 ```
 
