@@ -198,13 +198,14 @@ export async function verifyV033Browser({ out, cdp, evaluate, click, wait, choos
     const { run: music } = await app.execute('flow.inspect', { run_id: musicId });
     const input = { model_ref: music.input.model_ref, prompt: music.input.prompt };
     const imageIds = [];
+    const datedModel = 'flow-fixture::image-model-pro-2026-06-22';
     await app.run('writer', rt => rt.run('execute', ({ dataRoot }) => {
       // The selectable edit is #60, the cursor for the last five rows.
       for (let i = 0; i < 65; i++) {
         if (i === 59) { imageIds.push(edit.id); continue; }
         const intent = prepareFlowCreation({ providerBinding: FLOW_BINDING,
           source: { artifactId: image.id, sha256: image.digest.value },
-          input: { model_ref: FLOW_MODEL, source_artifact_id: image.id, prompt: 'gallery page', n: 1 } });
+          input: { model_ref: i === 0 ? datedModel : FLOW_MODEL, source_artifact_id: image.id, prompt: 'gallery page', n: 1 } });
         intent.createdAt = new Date(Date.parse(edit.createdAt) + 59 - i).toISOString();
         imageIds.push(commitFlowCreation(dataRoot, intent).id);
       }
@@ -225,6 +226,12 @@ export async function verifyV033Browser({ out, cdp, evaluate, click, wait, choos
     await measure('v035-gallery-image-320');
     await dimensions(390, 844);
     await measure('v035-gallery-image-390');
+    await check('dated model fits beside or above the timestamp at 390px', `(() => {
+      const meta = ${cards}[0].querySelector('.gallery-meta'), model = meta.querySelector('.gallery-model');
+      return meta.title === '${datedModel}' && model.textContent === 'image-model-pro-2026-06-22'
+        && model.scrollWidth <= model.clientWidth && model.scrollHeight <= model.clientHeight
+        && meta.querySelector('.gallery-date').textContent.endsWith(' · flow-fixture');
+    })()`);
     const labels = "document.querySelectorAll('#gallery-grid .gallery-match')";
     await field('#gallery-search', image.id);
     await wait(() => evaluate(`${galleryIdle}&&${labels}.length===20&&!${more}.hidden`), 'image source matches the first page');
@@ -280,6 +287,7 @@ export async function verifyV033Browser({ out, cdp, evaluate, click, wait, choos
     await wait(() => evaluate(`${galleryIdle}&&${cards}.length===1&&${feedback}==='找到 1 个流程'&&document.querySelector('[data-gallery-kind="all"]').getAttribute('aria-pressed')==='true'&&document.querySelector('#gallery-filters').hidden`), 'all-category shortcut switches to kind=all and finds music run');
     await check('all-category search finds the original music run', `Boolean(document.querySelector('[data-gallery-run="${musicId}"]'))`);
     await check('music output role is visible', `${labels}[0].innerText==='匹配作品 · 本流程产出'`);
+    await check('music card preserves the searchable reference', `${cards}[0].querySelector('.gallery-meta').title===${JSON.stringify(music.input.model_ref)}`);
     await field('#gallery-search', music.music.taskId);
     await wait(() => evaluate(`${galleryIdle}&&${labels}.length===0&&${cards}.length===1&&${feedback}==='找到 1 个流程'&&Boolean(document.querySelector('[data-gallery-run="${musicId}"]'))`), 'taskId search drops the artifact role');
     await field('#gallery-search', voice.output.artifactId);

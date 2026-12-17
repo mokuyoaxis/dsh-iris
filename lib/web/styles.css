@@ -362,6 +362,9 @@ dt { color:var(--muted); } dd { margin:0; overflow-wrap:anywhere; } .run-details
 .gallery-info { padding:12px 14px; } .gallery-info strong { display:block; font-size:13px; font-weight:550; }
 .gallery-match { display:block; margin-top:6px; font-size:13px; line-height:1.5; }
 .gallery-info p { color:var(--muted); font-size:12px; margin-top:5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.gallery-info .gallery-meta { display:flex; flex-wrap:wrap; column-gap:10px; margin-top:3px; line-height:1.4; }
+.gallery-model { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; min-width:0; overflow:hidden; overflow-wrap:anywhere; white-space:normal; color:var(--ink); }
+.gallery-date { overflow:hidden; text-overflow:ellipsis; }
 .empty-collection { border:1px dashed var(--line); text-align:center; padding:70px 24px; border-radius:12px; }
 .empty-collection>span { font-size:44px; color:var(--purple); } .empty-collection p { font-size:13px; margin-top:8px; }
 #gallery-feedback { font-size:13px; margin-bottom:12px; } #gallery-more { display:block; margin:22px auto; }
