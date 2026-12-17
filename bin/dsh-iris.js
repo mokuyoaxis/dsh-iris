@@ -1,65 +1,9 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
 import path from 'node:path';
-import { createCommandService } from '../lib/command-service.js';
-import { createCoreRuntime } from '../lib/core-runtime.js';
-import { createApplicationRuntime } from '../lib/application-runtime.js';
-import { recoverCoreWriterLease } from '../lib/core-lease-recovery.js';
-import { doctor, formatDoctorReport } from '../lib/doctor.js';
-import { loadProviderCatalog, providerCatalogSnapshot, catalogCapabilitySnapshot, imageCandidatesFromCatalog, musicCandidatesFromCatalog, providerForTaskFromCatalog, providerTaskBinding, transcribeCandidatesFromCatalog, ttsCandidatesFromCatalog, videoCandidatesFromCatalog } from '../lib/provider-catalog.js';
-import { createConfiguredProviderAdapter } from '../lib/provider-adapters.js';
-import { providerForImageModel, selectMediaProtocol, dashscopeTtsInputIssue, supportsImageEdit } from '../lib/provider-protocol.js';
-import { loadProviderRegistry } from '../lib/provider-extensions.js';
-import { prepareProviderInput } from '../lib/provider-adapter.js';
-import { createProviderTaskRunner } from '../lib/provider-task-runner.js';
-import { generateMusicTask } from '../lib/music-generation.js';
-import { GenerationInputError, normalizeGenerationInput } from '../lib/generation-input.js';
-import { executeVisionCommand, normalizeVisionInput } from '../lib/headless-vision.js';
-import { videoTaskCandidates } from '../lib/video-input.js';
-import { createChromiumBrowser } from '../lib/chromium-browser.js';
-import { executeConfigCommand, recordCatalogRateLimit, recordCatalogAvailability, refreshCatalogDirectories } from '../lib/provider-config-service.js';
-import { executeNetworkConfigCommand } from '../lib/network-config-service.js';
-import { probeVisionModel } from '../lib/vision-model-routing.js';
-import { RED_TEST_IMAGE } from '../lib/vision.js';
-import { parseModelRef, modelRef as qualifiedModelRef } from '../lib/models.js';
-import { coreTaskWaitFinished } from '../lib/task-wait.js';
-import { createLocalReadApi, writeLocalApiTokenFile } from '../lib/local-api.js';
-import { manageCoreSkill } from '../lib/skill-installation.js';
-import { createTrackedProviderAdapter, configuredImagePorts } from '../lib/configured-image-runtime.js';
-import { inspectExecutionLease, recoverExecutionLease } from '../lib/operation-runner.js';
-import { createConnectionPair } from '../lib/core-connections.js';
-import { builtinLaunchPlugins, loadPluginLaunch } from '../lib/plugin-launch.js';
-import { checkLocalApiTokenDirectory, writeLocalApiTokenDirectory } from '../lib/local-api-token-directory.js';
-import { resolveWorkbenchAuthDirectory } from '../lib/workbench-auth.js';
-import { manageWorkbenchPassword } from '../lib/workbench-auth-cli.js';
 import crypto from 'node:crypto';
-import { atomicCreatePrivate } from '../lib/private-storage.js';
-import { providerNetworkRequirement, networkPolicyError } from '../lib/network-policy.js';
-import { createProviderNetworkManager } from '../lib/network-routing.js';
-import { encodeProviderConfig, wrapProviderCatalog } from '../lib/provider-config-format.js';
-import { readNetworkConfig } from '../lib/network-config-service.js';
-import { readSchedulingPolicy } from '../lib/scheduling-policy.js';
-import { createMediaScheduler } from '../lib/media-scheduler.js';
 
 let cliNetworkConfigPath, cliNetworkManager, cliScheduler, cliSchedulerConfigPath;
-function cliResolveNetwork({ provider, ...context }) {
-  const requirement = context.networkRequirement || providerNetworkRequirement(provider);
-  if (requirement === undefined && !cliScheduler) return undefined;
-  cliNetworkManager ||= createProviderNetworkManager({ networkConfigPath: cliNetworkConfigPath, scheduler: cliScheduler });
-  return cliNetworkManager.resolveProviderNetwork({ ...context, networkRequirement: requirement });
-}
-
-function trackedProviderAdapter(provider, options, task) {
-  return createTrackedProviderAdapter(provider, options['provider-config'], task, options.providerRegistry, {
-    network: cliResolveNetwork({ provider, providerId: provider.id, taskId: task?.id }) });
-}
-
-async function generationCatalog(options, capability, modelRef, signal = cliAbortController.signal) {
-  const file = required(options['provider-config'], 'provider-config');
-  const catalog = loadProviderCatalog(file);
-  if (!modelRef) await refreshCatalogDirectories(file, catalog, capability, { signal, registry: options.providerRegistry, resolveProviderNetwork: cliResolveNetwork });
-  return catalog;
-}
 
 class CliUsageError extends Error {
   constructor(message) {
@@ -187,7 +131,7 @@ function usage() {
   ].join('\n');
 }
 
-function parseFlags(args, allowed) {
+function flags(args, allowed) {
   const parsed = {};
   for (let index = 0; index < args.length; index += 2) {
     const flag = args[index];
@@ -234,14 +178,6 @@ function jsonInput(value) {
   }
 }
 
-function generationInput(capability, input, options) {
-  try { return normalizeGenerationInput(capability, input, options); }
-  catch (error) {
-    if (error instanceof GenerationInputError) throw new CliUsageError(error.message);
-    throw error;
-  }
-}
-
 /** C-8: catchable signals dispose active runtimes before the CLI exits. */
 const activeRuntimes = new Set();
 const cliAbortController = new AbortController();
@@ -273,6 +209,7 @@ for (const signal of ['SIGINT', 'SIGTERM']) {
 }
 
 async function withRawRuntime(mode, dataRoot, callback) {
+  const { createCoreRuntime } = await import('../lib/core-runtime.js');
   const runtime = createCoreRuntime({ dataRoot: required(dataRoot, 'data-root'), mode });
   const unregister = registerRuntime(runtime);
   try {
@@ -284,10 +221,12 @@ async function withRawRuntime(mode, dataRoot, callback) {
 }
 
 async function withRuntime(mode, dataRoot, callback, ports = {}) {
+  const { createCommandService } = await import('../lib/command-service.js');
   return withRawRuntime(mode, dataRoot, (runtime) => callback(createCommandService(runtime, ports)));
 }
 
 async function withApplication(dataRoot, callback, ports = {}) {
+  const { createApplicationRuntime } = await import('../lib/application-runtime.js');
   const application = createApplicationRuntime({ dataRoot: required(dataRoot, 'data-root'), ...ports });
   const unregister = registerRuntime(application);
   try { return await callback(application); }
@@ -296,6 +235,7 @@ async function withApplication(dataRoot, callback, ports = {}) {
 
 /** Own the service and its plugin registry in order, including cancellation during import/start. */
 async function withCliLaunch(pluginConfig, launchOptions, callback) {
+  const { loadPluginLaunch } = await import('../lib/plugin-launch.js');
   let loading, launch, api, disposal, startupFailure;
   const detail = error => ({ code: error.code || 'IRIS_CLI_FAILED', message: error.message || String(error),
     ...(error instanceof AggregateError ? { errors: error.errors.map(detail) } : {}) });
@@ -328,21 +268,24 @@ async function withCliLaunch(pluginConfig, launchOptions, callback) {
   }
 }
 
-async function main(args, providerRegistry) {
-  const flags = (values, allowed) => Object.defineProperty(parseFlags(values, allowed), 'providerRegistry', { value: providerRegistry });
+async function loadProviders(entries) {
+  const { loadProviderRegistry } = await import('../lib/provider-extensions.js');
+  cliProviderRegistry = await loadProviderRegistry(entries);
+}
+
+async function main(args, entries) {
   if (!args.length || args.includes('--help') || args.includes('-h')) {
     console.log(usage());
     return args.length ? 0 : 2;
   }
 
-  if (args[0] === 'providers' && args[1] === 'protocols') {
-    flags(args.slice(2), []);
-    console.log(JSON.stringify(providerRegistry.snapshot(), null, 2)); return 0;
-  }
+  // Explicit extensions must run even for local commands and invalid subcommands.
+  if (entries.length) await loadProviders(entries);
 
   if (args[0] === 'plugins') {
     if (args[1] === 'list') {
       flags(args.slice(2), []);
+      const { builtinLaunchPlugins } = await import('../lib/plugin-launch.js');
       console.log(JSON.stringify({ contractVersion: 0, builtins: builtinLaunchPlugins(), automaticDiscovery: false })); return 0;
     }
     if (args[1] !== 'inspect') throw new CliUsageError('plugins 仅支持 list/inspect');
@@ -356,6 +299,7 @@ async function main(args, providerRegistry) {
     const rest = args.slice(2), dryRunFlags = rest.filter(value => value === '--dry-run');
     if (dryRunFlags.length > 1) throw new CliUsageError('参数重复：--dry-run');
     const options = flags(rest.filter(value => value !== '--dry-run'), ['target', 'directory', 'bundle']);
+    const { manageCoreSkill } = await import('../lib/skill-installation.js');
     let result;
     try {
       result = manageCoreSkill({ action: args[1], target: options.target, directory: options.directory, bundle: options.bundle, dryRun: dryRunFlags.length === 1 });
@@ -408,6 +352,7 @@ async function main(args, providerRegistry) {
   if (args[0] === 'connection') {
     if (args[1] !== 'create') throw new CliUsageError('connection 只支持显式 create');
     const options = flags(args.slice(2), ['data-root', 'directory', 'origin', 'harness', 'label', 'scopes', 'capabilities', 'tools']);
+    const { createConnectionPair } = await import('../lib/core-connections.js');
     const result = createConnectionPair({ dataRoot: required(options['data-root'], 'data-root'), directory: required(options.directory, 'directory'), origin: required(options.origin, 'origin'),
       harnessKind: options.harness === undefined ? 'generic' : options.harness, label: required(options.label, 'label'),
       ...(options.scopes !== undefined ? { scopes: options.scopes.split(',') } : {}),
@@ -421,6 +366,7 @@ async function main(args, providerRegistry) {
         const options = flags(args.slice(2), ['data-root', ...(args[1] === 'recover-lease' ? ['confirm-stale-pid'] : [])]);
         const dataRoot = required(options['data-root'], 'data-root');
         if (args[1] === 'recover-lease' && !/^[1-9][0-9]*$/.test(options['confirm-stale-pid'] || '')) throw new CliUsageError('需要明确回显 stale owner PID');
+        const { inspectExecutionLease, recoverExecutionLease } = await import('../lib/operation-runner.js');
         const result = args[1] === 'inspect' ? inspectExecutionLease(dataRoot)
           : recoverExecutionLease(dataRoot, { confirmStalePid: Number(options['confirm-stale-pid']) });
         console.log(JSON.stringify(result, null, 2)); return 0;
@@ -450,6 +396,160 @@ async function main(args, providerRegistry) {
     console.log(JSON.stringify(result, null, 2)); return 0;
   }
 
+  if (args[0] === 'doctor') {
+    const rest = args.slice(1);
+    if (rest.filter((arg) => arg === '--json').length > 1) throw new CliUsageError('参数重复：--json');
+    const options = flags(rest.filter((arg) => arg !== '--json'), ['data-root']);
+    const { doctor, formatDoctorReport } = await import('../lib/doctor.js');
+    const report = await doctor({ ...(options['data-root'] ? { dataRoot: options['data-root'] } : {}) });
+    console.log(rest.includes('--json') ? JSON.stringify(report, null, 2) : formatDoctorReport(report));
+    return report.exitCode;
+  }
+
+  if (args[0] === 'runtime' && args[1] === 'recover') {
+    const options = flags(args.slice(2), ['data-root', 'confirm-stale-pid']);
+    const confirmStalePid = Number(required(options['confirm-stale-pid'], 'confirm-stale-pid'));
+    if (!Number.isSafeInteger(confirmStalePid) || confirmStalePid <= 0) {
+      throw new CliUsageError('--confirm-stale-pid 必须是 Doctor 报告中的正整数 PID');
+    }
+    const { recoverCoreWriterLease } = await import('../lib/core-lease-recovery.js');
+    const result = recoverCoreWriterLease(required(options['data-root'], 'data-root'), { confirmStalePid });
+    console.log(JSON.stringify(result, null, 2));
+    return 0;
+  }
+
+  if (args[0] === 'core' && ['delete', 'cleanup', 'transactions', 'restore'].includes(args[1])) {
+    const verb = args[1], restoring = verb === 'restore', selecting = ['delete', 'cleanup'].includes(verb);
+    const rest = args.slice(restoring ? 3 : 2);
+    const confirmation = rest.filter(arg => arg === '--confirm-delete').length;
+    if (confirmation > 1 || (confirmation && !selecting)) throw new CliUsageError('--confirm-delete 参数无效或重复');
+    const options = flags(rest.filter(arg => arg !== '--confirm-delete'), ['data-root', ...(selecting ? ['input'] : [])]);
+    const input = restoring ? { transaction_id: required(args[2], 'transaction-id') } : selecting
+      ? { ...(options.input ? jsonInput(options.input) : {}), confirm_delete: confirmation === 1 } : {};
+    const result = await withRuntime(restoring || confirmation ? 'writer' : 'reader', options['data-root'], commands => commands.execute('core.' + verb, input));
+    console.log(JSON.stringify(result, null, 2));
+    return result.allowed === false ? 1 : 0;
+  }
+
+  if (args[0] === 'media' && args[1] === 'html') {
+    const options = flags(args.slice(2), ['data-root', 'input', 'browser-executable', 'browser-no-sandbox', 'output']);
+    if (options['browser-no-sandbox'] !== undefined && !['true', 'false'].includes(options['browser-no-sandbox'])) throw new CliUsageError('--browser-no-sandbox 必须是 true 或 false');
+    const { createChromiumBrowser } = await import('../lib/chromium-browser.js');
+    const browser = createChromiumBrowser({ executable: options['browser-executable'] || process.env.IRIS_BROWSER_EXECUTABLE,
+      noSandbox: options['browser-no-sandbox'] === 'true' });
+    const input = jsonInput(options.input);
+    if (options.output && (!path.isAbsolute(options.output) || fs.existsSync(options.output))) throw new CliUsageError('--output 必须是未存在的绝对路径');
+    const result = await withRuntime('writer', options['data-root'], async commands => {
+      const rendered = await commands.execute('media.html', input);
+      return options.output ? { ...rendered, export: await commands.execute('artifact.export', { artifact_id: rendered.artifact.id, output_path: options.output }) } : rendered;
+    }, { browser });
+    console.log(JSON.stringify(result, null, 2));
+    return 0;
+  }
+
+  if (args[0] === 'media' && ['diff', 'frames', 'mux'].includes(args[1])) {
+    const options = flags(args.slice(2), ['data-root', 'input']);
+    const input = jsonInput(options.input);
+    const command = args[1] === 'diff' ? 'media.diff' : args[1] === 'mux' ? 'media.mux' : 'media.frames';
+    const result = args[1] === 'diff'
+      ? await withApplication(options['data-root'], application => application.execute(command, input, { signal: cliAbortController.signal }))
+      : await withRuntime('writer', options['data-root'], commands => commands.execute(command, input));
+    console.log(JSON.stringify(result, null, 2));
+    return 0;
+  }
+
+  if (args[0] === 'run' && args[1] === 'crop') {
+    const options = flags(args.slice(2), ['data-root', 'input']);
+    const input = jsonInput(options.input);
+    const result = await withRuntime('writer', options['data-root'], (commands) =>
+      commands.execute('crop', input));
+    console.log(JSON.stringify(result, null, 2));
+    return 0;
+  }
+
+  if (args[0] === 'task' && args[1] === 'inspect' && args[2]) {
+    const options = flags(args.slice(3), ['data-root']);
+    const result = await withApplication(options['data-root'], application =>
+      application.execute('task.inspect', { task_id: args[2] }, { signal: cliAbortController.signal }));
+    console.log(JSON.stringify(result, null, 2));
+    return 0;
+  }
+
+  if (args[0] === 'task' && args[1] === 'list') {
+    const options = flags(args.slice(2), ['data-root', 'offset', 'limit', 'status', 'capability', 'provider-id', 'model-ref', 'outcome', 'delivery-state']);
+    const input = Object.fromEntries(Object.entries(options).filter(([key]) => key !== 'data-root').map(([key, value]) => [key.replaceAll('-', '_'), ['offset', 'limit'].includes(key) ? Number(value) : value]));
+    const result = await withRuntime('reader', options['data-root'], (commands) =>
+      commands.execute('task.list', input));
+    console.log(JSON.stringify(result, null, 2));
+    return 0;
+  }
+
+  if (args[0] === 'artifact' && args[1] === 'import') {
+    const options = flags(args.slice(2), ['data-root', 'input']);
+    const result = await withApplication(options['data-root'], application =>
+      application.execute('artifact.import', jsonInput(options.input), { signal: cliAbortController.signal }));
+    console.log(JSON.stringify(result, null, 2));
+    return 0;
+  }
+
+  if (args[0] === 'artifact' && args[1] === 'inspect' && args[2]) {
+    const options = flags(args.slice(3), ['data-root']);
+    const result = await withApplication(options['data-root'], application =>
+      application.execute('artifact.inspect', { artifact_id: args[2] }, { signal: cliAbortController.signal }));
+    console.log(JSON.stringify(result, null, 2));
+    return 0;
+  }
+
+  if (args[0] === 'artifact' && args[1] === 'list') {
+    const options = flags(args.slice(2), ['data-root', 'offset', 'limit', 'kind', 'media-type', 'task-id']);
+    const input = Object.fromEntries(Object.entries(options).filter(([key]) => key !== 'data-root').map(([key, value]) => [key.replaceAll('-', '_'), ['offset', 'limit'].includes(key) ? Number(value) : value]));
+    const result = await withApplication(options['data-root'], application =>
+      application.execute('artifact.list', input, { signal: cliAbortController.signal }));
+    console.log(JSON.stringify(result, null, 2));
+    return 0;
+  }
+
+  if (['task', 'artifact'].includes(args[0]) && ['inspect-many', 'export-many'].includes(args[1])) {
+    if (args[0] === 'task' && args[1] === 'export-many') throw new CliUsageError('仅 Artifact 支持 export-many');
+    const exporting = args[1] === 'export-many';
+    const options = flags(args.slice(2), ['data-root', 'input', ...(exporting ? ['output'] : [])]);
+    const input = { ...jsonInput(options.input), ...(exporting ? { output_directory: required(options.output, 'output') } : {}) };
+    const result = await withRuntime(exporting ? 'writer' : 'reader', options['data-root'], commands => commands.execute(args[0] + '.' + args[1], input));
+    console.log(JSON.stringify(result, null, 2));
+    return result.results.some(entry => entry.error) ? 1 : 0;
+  }
+
+  if (args[0] === 'artifact' && args[1] === 'rebuild') {
+    const options = flags(args.slice(2), ['data-root']);
+    const result = await withRuntime('writer', options['data-root'], (commands) =>
+      commands.execute('artifact.rebuild', {}));
+    console.log(JSON.stringify(result, null, 2));
+    return 0;
+  }
+
+  if (args[0] === 'artifact' && args[1] === 'export' && args[2]) {
+    const options = flags(args.slice(3), ['data-root', 'output']);
+    const result = await withApplication(options['data-root'], application =>
+      application.execute('artifact.export', {
+        artifact_id: args[2],
+        output_path: required(options.output, 'output')
+      }, { signal: cliAbortController.signal }));
+    console.log(JSON.stringify(result, null, 2));
+    return 0;
+  }
+
+  if (!cliProviderRegistry) await loadProviders([]);
+  return runProviderCommand(args, cliProviderRegistry);
+}
+
+async function runProviderCommand(args, providerRegistry) {
+  const { createProviderNetworkManager } = await import('../lib/network-routing.js');
+
+  if (args[0] === 'providers' && args[1] === 'protocols') {
+    flags(args.slice(2), []);
+    console.log(JSON.stringify(providerRegistry.snapshot(), null, 2)); return 0;
+  }
+
   if (args[0] === 'api' || args[0] === 'web') {
     const serveWorkbench = args[0] === 'web';
     if (serveWorkbench && args[1] === 'password') {
@@ -457,6 +557,7 @@ async function main(args, providerRegistry) {
       const options = flags(args.slice(3), ['data-root', 'auth-store']);
       const dataRoot = required(options['data-root'], 'data-root');
       if (!path.isAbsolute(dataRoot)) throw new CliUsageError('data-root 必须是工作台数据根的绝对路径');
+      const { manageWorkbenchPassword } = await import('../lib/workbench-auth-cli.js');
       console.log(JSON.stringify(await manageWorkbenchPassword({ dataRoot, directory: options['auth-store'], reset: true, signal: cliAbortController.signal })));
       return 0;
     }
@@ -465,6 +566,7 @@ async function main(args, providerRegistry) {
       if (options['data-root'] !== undefined) {
         if (options.origin !== undefined || options['token-file'] !== undefined) throw new CliUsageError('口令登录用 data-root，旧 Token 登录用 origin/token-file，不能混用');
         if (!path.isAbsolute(options['data-root'])) throw new CliUsageError('data-root 必须是工作台数据根的绝对路径');
+        const { manageWorkbenchPassword } = await import('../lib/workbench-auth-cli.js');
         console.log(JSON.stringify(await manageWorkbenchPassword({ dataRoot: options['data-root'], directory: options['auth-store'], signal: cliAbortController.signal })));
         return 0;
       }
@@ -527,6 +629,9 @@ async function main(args, providerRegistry) {
     let dataRoot;
     try { dataRoot = fs.realpathSync(suppliedRoot); }
     catch (_) { throw new CliUsageError('data-root 必须是已初始化且可读取的 Flow 根'); }
+    const { resolveWorkbenchAuthDirectory } = await import('../lib/workbench-auth.js');
+    const { checkLocalApiTokenDirectory, writeLocalApiTokenDirectory } = await import('../lib/local-api-token-directory.js');
+    const { createLocalReadApi, writeLocalApiTokenFile } = await import('../lib/local-api.js');
     const authDirectory = passwordMode ? resolveWorkbenchAuthDirectory(dataRoot, options['auth-store']) : undefined;
     if (options['token-dir']) checkLocalApiTokenDirectory(options['token-dir'], dataRoot);
     return withCliLaunch(options['plugin-config'], { serveWorkbench, panelManifestPath: options.panel }, async (launch, ownApi) => {
@@ -577,6 +682,15 @@ async function main(args, providerRegistry) {
     });
   }
 
+  const { providerNetworkRequirement, networkPolicyError } = await import('../lib/network-policy.js');
+
+  function cliResolveNetwork({ provider, ...context }) {
+    const requirement = context.networkRequirement || providerNetworkRequirement(provider);
+    if (requirement === undefined && !cliScheduler) return undefined;
+    cliNetworkManager ||= createProviderNetworkManager({ networkConfigPath: cliNetworkConfigPath, scheduler: cliScheduler });
+    return cliNetworkManager.resolveProviderNetwork({ ...context, networkRequirement: requirement });
+  }
+
   if (args[0] === 'flow') {
     const verb = args[1];
     if (!['init', 'create', 'list', 'inspect', 'continue', 'select', 'export'].includes(verb)) throw new CliUsageError('不支持的 flow 子命令');
@@ -589,6 +703,8 @@ async function main(args, providerRegistry) {
     if (verb === 'select' && Object.keys(input).some(key => key !== 'artifact_id')) throw new CliUsageError('flow select 只接受 artifact_id');
     if (needsId) input.run_id = args[2];
     if (verb === 'export') input.output_path = required(options.output, 'output');
+    const { configuredImagePorts } = await import('../lib/configured-image-runtime.js');
+    const { GenerationInputError } = await import('../lib/generation-input.js');
     const ports = options['provider-config'] ? configuredImagePorts(options['provider-config'], providerRegistry,
       { resolveProviderNetwork: cliResolveNetwork }) : {};
     let result;
@@ -603,38 +719,7 @@ async function main(args, providerRegistry) {
     return 0;
   }
 
-  if (args[0] === 'doctor') {
-    const rest = args.slice(1);
-    if (rest.filter((arg) => arg === '--json').length > 1) throw new CliUsageError('参数重复：--json');
-    const options = flags(rest.filter((arg) => arg !== '--json'), ['data-root']);
-    const report = await doctor({ ...(options['data-root'] ? { dataRoot: options['data-root'] } : {}) });
-    console.log(rest.includes('--json') ? JSON.stringify(report, null, 2) : formatDoctorReport(report));
-    return report.exitCode;
-  }
-
-  if (args[0] === 'runtime' && args[1] === 'recover') {
-    const options = flags(args.slice(2), ['data-root', 'confirm-stale-pid']);
-    const confirmStalePid = Number(required(options['confirm-stale-pid'], 'confirm-stale-pid'));
-    if (!Number.isSafeInteger(confirmStalePid) || confirmStalePid <= 0) {
-      throw new CliUsageError('--confirm-stale-pid 必须是 Doctor 报告中的正整数 PID');
-    }
-    const result = recoverCoreWriterLease(required(options['data-root'], 'data-root'), { confirmStalePid });
-    console.log(JSON.stringify(result, null, 2));
-    return 0;
-  }
-
-  if (args[0] === 'core' && ['delete', 'cleanup', 'transactions', 'restore'].includes(args[1])) {
-    const verb = args[1], restoring = verb === 'restore', selecting = ['delete', 'cleanup'].includes(verb);
-    const rest = args.slice(restoring ? 3 : 2);
-    const confirmation = rest.filter(arg => arg === '--confirm-delete').length;
-    if (confirmation > 1 || (confirmation && !selecting)) throw new CliUsageError('--confirm-delete 参数无效或重复');
-    const options = flags(rest.filter(arg => arg !== '--confirm-delete'), ['data-root', ...(selecting ? ['input'] : [])]);
-    const input = restoring ? { transaction_id: required(args[2], 'transaction-id') } : selecting
-      ? { ...(options.input ? jsonInput(options.input) : {}), confirm_delete: confirmation === 1 } : {};
-    const result = await withRuntime(restoring || confirmation ? 'writer' : 'reader', options['data-root'], commands => commands.execute('core.' + verb, input));
-    console.log(JSON.stringify(result, null, 2));
-    return result.allowed === false ? 1 : 0;
-  }
+  const { loadProviderCatalog, providerCatalogSnapshot, catalogCapabilitySnapshot, imageCandidatesFromCatalog, musicCandidatesFromCatalog, providerForTaskFromCatalog, providerTaskBinding, transcribeCandidatesFromCatalog, ttsCandidatesFromCatalog, videoCandidatesFromCatalog } = await import('../lib/provider-catalog.js');
 
   if (['providers', 'capabilities'].includes(args[0]) && args[1] === 'list') {
     const options = flags(args.slice(2), ['provider-config']);
@@ -661,7 +746,10 @@ async function main(args, providerRegistry) {
       throw new CliUsageError('网络参数无效：请使用 --network-config；写入内容通过 --input、--input-file 或 --input - 提供。代理地址请在节点 JSON 中分别填写 host/port，认证使用环境变量引用');
     }
     const file = required(options['network-config'], 'network-config');
+    const { readNetworkConfig, executeNetworkConfigCommand } = await import('../lib/network-config-service.js');
     if (group === 'catalog') {
+      const { atomicCreatePrivate } = await import('../lib/private-storage.js');
+      const { encodeProviderConfig, wrapProviderCatalog } = await import('../lib/provider-config-format.js');
       const network = readNetworkConfig(file).config;
       if (network.schemaVersion !== 2) throw networkPolicyError('IRIS_NETWORK_CONFIG_VERSION', '网络目录需使用显式新建或另存的 v2 网络文件');
       const source = loadProviderCatalog(required(options['provider-config'], 'provider-config'));
@@ -688,7 +776,19 @@ async function main(args, providerRegistry) {
     return result.valid === false ? 1 : 0;
   }
 
+  const { GenerationInputError, normalizeGenerationInput } = await import('../lib/generation-input.js');
+
+  function generationInput(capability, input, options) {
+    try { return normalizeGenerationInput(capability, input, options); }
+    catch (error) {
+      if (error instanceof GenerationInputError) throw new CliUsageError(error.message);
+      throw error;
+    }
+  }
+
   if (['config', 'providers', 'models', 'assignments'].includes(args[0])) {
+    const { parseModelRef, modelRef: qualifiedModelRef } = await import('../lib/models.js');
+    const { executeConfigCommand } = await import('../lib/provider-config-service.js');
     const [group, verb] = args;
     const verbs = { config: ['init', 'show', 'check'], providers: ['add', 'set', 'remove'], models: ['list', 'add', 'remove', 'caps', 'protocol', 'music-protocol', 'vision-input', 'discover', 'test', 'workflow-check'], assignments: ['list', 'set', 'clear'] };
     if (!verbs[group].includes(verb)) throw new CliUsageError('未知配置命令');
@@ -710,15 +810,25 @@ async function main(args, providerRegistry) {
       signal: cliAbortController.signal, registry: providerRegistry, resolveProviderNetwork: cliResolveNetwork,
       probe: async ({ provider, modelId, capability, signal }) => {
         if (capability === 'music-gen') return { skipped: true, ok: false, reason: 'Music 不发起小样本探测；请使用 run music 提交创作要求' };
-        if (capability === 'vision') return probeVisionModel(provider, modelId, { bytes: Buffer.from(RED_TEST_IMAGE.split(',')[1], 'base64'), mediaType: 'image/png' }, { signal });
+        if (capability === 'vision') {
+          const { probeVisionModel } = await import('../lib/vision-model-routing.js');
+          const { RED_TEST_IMAGE } = await import('../lib/vision.js');
+          return probeVisionModel(provider, modelId, { bytes: Buffer.from(RED_TEST_IMAGE.split(',')[1], 'base64'), mediaType: 'image/png' }, { signal });
+        }
         if (['video-gen', 'transcribe'].includes(capability) && !options.input) return {
           skipped: true, ok: false, reason: '请用 models test --input 提供与 run video/transcribe 相同的真实素材；未发起请求'
         };
+        const { providerForImageModel, selectMediaProtocol, dashscopeTtsInputIssue } = await import('../lib/provider-protocol.js');
         if (capability === 'tts' && selectMediaProtocol(provider).mediaProtocol === 'dashscope') {
           const issue = dashscopeTtsInputIssue(modelId, probeInput.voice || provider.ttsVoice);
           if (issue) return { skipped: true, ok: false, reason: issue };
         }
         return withRawRuntime('writer', options['data-root'], async runtime => {
+          const { createCommandService } = await import('../lib/command-service.js');
+          const { createConfiguredProviderAdapter } = await import('../lib/provider-adapters.js');
+          const { prepareProviderInput } = await import('../lib/provider-adapter.js');
+          const { createProviderTaskRunner } = await import('../lib/provider-task-runner.js');
+          const { videoTaskCandidates } = await import('../lib/video-input.js');
           const mediaCapability = capability === 'image-gen' ? 'image' : capability === 'video-gen' ? 'video' : capability;
           if (mediaCapability === 'image') provider = providerForImageModel(provider, modelId, providerRegistry);
           const adapter = createConfiguredProviderAdapter(provider, { allowRateLimited: true, modelId, registry: providerRegistry,
@@ -759,9 +869,20 @@ async function main(args, providerRegistry) {
     return result.valid === false || result.passed === false ? 1 : 0;
   }
 
+  async function generationCatalog(options, capability, modelRef, signal = cliAbortController.signal) {
+    const file = required(options['provider-config'], 'provider-config');
+    const catalog = loadProviderCatalog(file);
+    if (!modelRef) {
+      const { refreshCatalogDirectories } = await import('../lib/provider-config-service.js');
+      await refreshCatalogDirectories(file, catalog, capability, { signal, registry: providerRegistry, resolveProviderNetwork: cliResolveNetwork });
+    }
+    return catalog;
+  }
+
   if (args[0] === 'vision' && ['look', 'locate', 'ocr', 'summarize'].includes(args[1])) {
     const command = args[1];
     const options = flags(args.slice(2), ['provider-config', 'input', 'model-ref', 'format', 'output', 'sheet-output', 'data-root', 'timeout-ms']);
+    const { executeVisionCommand, normalizeVisionInput } = await import('../lib/headless-vision.js');
     const input = normalizeVisionInput(command, jsonInput(options.input));
     const format = options.format || 'json';
     if (!['json', 'text'].includes(format)) throw new CliUsageError('--format 只支持 json 或 text');
@@ -774,6 +895,7 @@ async function main(args, providerRegistry) {
         fs.accessSync(path.dirname(file), fs.constants.W_OK);
       } catch (_) { throw new CliUsageError('输出文件已存在或父目录不可写'); }
     }
+    const { recordCatalogRateLimit, recordCatalogAvailability, refreshCatalogDirectories } = await import('../lib/provider-config-service.js');
     const catalog = await generationCatalog(options, 'vision', options['model-ref'] || input.model_ref);
     if (input.transcribe && !input.transcribe_model_ref) await refreshCatalogDirectories(options['provider-config'], catalog, 'transcribe', { signal: cliAbortController.signal, registry: providerRegistry });
     const execute = runtime => executeVisionCommand({ command, input, catalog, runtime, registry: providerRegistry,
@@ -794,44 +916,16 @@ async function main(args, providerRegistry) {
     return completed.exitCode;
   }
 
-  if (args[0] === 'media' && args[1] === 'html') {
-    const options = flags(args.slice(2), ['data-root', 'input', 'browser-executable', 'browser-no-sandbox', 'output']);
-    if (options['browser-no-sandbox'] !== undefined && !['true', 'false'].includes(options['browser-no-sandbox'])) throw new CliUsageError('--browser-no-sandbox 必须是 true 或 false');
-    const browser = createChromiumBrowser({ executable: options['browser-executable'] || process.env.IRIS_BROWSER_EXECUTABLE,
-      noSandbox: options['browser-no-sandbox'] === 'true' });
-    const input = jsonInput(options.input);
-    if (options.output && (!path.isAbsolute(options.output) || fs.existsSync(options.output))) throw new CliUsageError('--output 必须是未存在的绝对路径');
-    const result = await withRuntime('writer', options['data-root'], async commands => {
-      const rendered = await commands.execute('media.html', input);
-      return options.output ? { ...rendered, export: await commands.execute('artifact.export', { artifact_id: rendered.artifact.id, output_path: options.output }) } : rendered;
-    }, { browser });
-    console.log(JSON.stringify(result, null, 2));
-    return 0;
-  }
-
-  if (args[0] === 'media' && ['diff', 'frames', 'mux'].includes(args[1])) {
-    const options = flags(args.slice(2), ['data-root', 'input']);
-    const input = jsonInput(options.input);
-    const command = args[1] === 'diff' ? 'media.diff' : args[1] === 'mux' ? 'media.mux' : 'media.frames';
-    const result = args[1] === 'diff'
-      ? await withApplication(options['data-root'], application => application.execute(command, input, { signal: cliAbortController.signal }))
-      : await withRuntime('writer', options['data-root'], commands => commands.execute(command, input));
-    console.log(JSON.stringify(result, null, 2));
-    return 0;
-  }
-
-  if (args[0] === 'run' && args[1] === 'crop') {
-    const options = flags(args.slice(2), ['data-root', 'input']);
-    const input = jsonInput(options.input);
-    const result = await withRuntime('writer', options['data-root'], (commands) =>
-      commands.execute('crop', input));
-    console.log(JSON.stringify(result, null, 2));
-    return 0;
+  const { createTrackedProviderAdapter } = await import('../lib/configured-image-runtime.js');
+  function trackedProviderAdapter(provider, options, task) {
+    return createTrackedProviderAdapter(provider, options['provider-config'], task, providerRegistry, {
+      network: cliResolveNetwork({ provider, providerId: provider.id, taskId: task?.id }) });
   }
 
   if (args[0] === 'run' && args[1] === 'image') {
     const options = flags(args.slice(2), ['data-root', 'provider-config', 'input']);
     const input = jsonInput(options.input);
+    const { supportsImageEdit } = await import('../lib/provider-protocol.js');
     const resolveImageCandidates = async ({ modelRef, signal }) => {
       const catalog = await generationCatalog(options, 'image-gen', modelRef, signal);
       return imageCandidatesFromCatalog(catalog, modelRef, providerRegistry).map(route => ({
@@ -854,8 +948,10 @@ async function main(args, providerRegistry) {
   }
 
   // 视频共用 Core；本地首帧/音频按实际候选在 Attempt 内准备。
+  const { createProviderTaskRunner } = await import('../lib/provider-task-runner.js');
   if (args[0] === 'run' && args[1] === 'video') {
     const options = flags(args.slice(2), ['data-root', 'provider-config', 'input']);
+    const { videoTaskCandidates } = await import('../lib/video-input.js');
     const normalized = generationInput('video', jsonInput(options.input), { allowVideoPaths: true });
     const { providerInput, modelRef } = normalized;
     const catalog = await generationCatalog(options, 'video-gen', modelRef);
@@ -878,6 +974,7 @@ async function main(args, providerRegistry) {
   // 语音合成输入冻结（E2 Profile）：同步完成型，一次命令内完成 Task → Artifact。
   if (args[0] === 'run' && args[1] === 'music') {
     const options = flags(args.slice(2), ['data-root', 'provider-config', 'input']);
+    const { generateMusicTask } = await import('../lib/music-generation.js');
     const normalized = generationInput('music', jsonInput(options.input));
     const catalog = await generationCatalog(options, 'music-gen', normalized.modelRef);
     const routes = musicCandidatesFromCatalog(catalog, normalized.modelRef, providerRegistry);
@@ -916,6 +1013,7 @@ async function main(args, providerRegistry) {
   // audio_path（本地文件，在写者与原 Attempt 建立后按实际候选上传，签名 URL 不落 Core）。
   if (args[0] === 'run' && args[1] === 'transcribe') {
     const options = flags(args.slice(2), ['data-root', 'provider-config', 'input']);
+    const { prepareProviderInput } = await import('../lib/provider-adapter.js');
     const normalized = generationInput('transcribe', jsonInput(options.input), { allowAudioPath: true });
     const catalog = await generationCatalog(options, 'transcribe', normalized.modelRef);
     const routes = transcribeCandidatesFromCatalog(catalog, normalized.modelRef, providerRegistry);
@@ -951,6 +1049,7 @@ async function main(args, providerRegistry) {
     const input = { task_id: args[2], ...(options['timeout-ms'] !== undefined ? { timeout_ms: Number(options['timeout-ms']) } : {}),
       ...(options['poll-interval-ms'] !== undefined ? { poll_interval_ms: Number(options['poll-interval-ms']) } : {}) };
     const inspected = await withRuntime('reader', options['data-root'], commands => commands.execute('task.inspect', { task_id: args[2] }));
+    const { coreTaskWaitFinished } = await import('../lib/task-wait.js');
     const catalog = coreTaskWaitFinished(inspected.task) ? null : loadProviderCatalog(required(options['provider-config'], 'provider-config'));
     const result = await withRuntime(catalog ? 'writer' : 'reader', options['data-root'], commands => commands.execute('task.wait', input), {
       ...(catalog ? { resolveTaskAdapter: task => trackedProviderAdapter(providerForTaskFromCatalog(catalog, task, providerRegistry), options, task) } : {}) });
@@ -1029,77 +1128,6 @@ async function main(args, providerRegistry) {
     return 0;
   }
 
-  if (args[0] === 'task' && args[1] === 'inspect' && args[2]) {
-    const options = flags(args.slice(3), ['data-root']);
-    const result = await withApplication(options['data-root'], application =>
-      application.execute('task.inspect', { task_id: args[2] }, { signal: cliAbortController.signal }));
-    console.log(JSON.stringify(result, null, 2));
-    return 0;
-  }
-
-  if (args[0] === 'task' && args[1] === 'list') {
-    const options = flags(args.slice(2), ['data-root', 'offset', 'limit', 'status', 'capability', 'provider-id', 'model-ref', 'outcome', 'delivery-state']);
-    const input = Object.fromEntries(Object.entries(options).filter(([key]) => key !== 'data-root').map(([key, value]) => [key.replaceAll('-', '_'), ['offset', 'limit'].includes(key) ? Number(value) : value]));
-    const result = await withRuntime('reader', options['data-root'], (commands) =>
-      commands.execute('task.list', input));
-    console.log(JSON.stringify(result, null, 2));
-    return 0;
-  }
-
-  if (args[0] === 'artifact' && args[1] === 'import') {
-    const options = flags(args.slice(2), ['data-root', 'input']);
-    const result = await withApplication(options['data-root'], application =>
-      application.execute('artifact.import', jsonInput(options.input), { signal: cliAbortController.signal }));
-    console.log(JSON.stringify(result, null, 2));
-    return 0;
-  }
-
-  if (args[0] === 'artifact' && args[1] === 'inspect' && args[2]) {
-    const options = flags(args.slice(3), ['data-root']);
-    const result = await withApplication(options['data-root'], application =>
-      application.execute('artifact.inspect', { artifact_id: args[2] }, { signal: cliAbortController.signal }));
-    console.log(JSON.stringify(result, null, 2));
-    return 0;
-  }
-
-  if (args[0] === 'artifact' && args[1] === 'list') {
-    const options = flags(args.slice(2), ['data-root', 'offset', 'limit', 'kind', 'media-type', 'task-id']);
-    const input = Object.fromEntries(Object.entries(options).filter(([key]) => key !== 'data-root').map(([key, value]) => [key.replaceAll('-', '_'), ['offset', 'limit'].includes(key) ? Number(value) : value]));
-    const result = await withApplication(options['data-root'], application =>
-      application.execute('artifact.list', input, { signal: cliAbortController.signal }));
-    console.log(JSON.stringify(result, null, 2));
-    return 0;
-  }
-
-  if (['task', 'artifact'].includes(args[0]) && ['inspect-many', 'export-many'].includes(args[1])) {
-    if (args[0] === 'task' && args[1] === 'export-many') throw new CliUsageError('仅 Artifact 支持 export-many');
-    const exporting = args[1] === 'export-many';
-    const options = flags(args.slice(2), ['data-root', 'input', ...(exporting ? ['output'] : [])]);
-    const input = { ...jsonInput(options.input), ...(exporting ? { output_directory: required(options.output, 'output') } : {}) };
-    const result = await withRuntime(exporting ? 'writer' : 'reader', options['data-root'], commands => commands.execute(args[0] + '.' + args[1], input));
-    console.log(JSON.stringify(result, null, 2));
-    return result.results.some(entry => entry.error) ? 1 : 0;
-  }
-
-  if (args[0] === 'artifact' && args[1] === 'rebuild') {
-    const options = flags(args.slice(2), ['data-root']);
-    const result = await withRuntime('writer', options['data-root'], (commands) =>
-      commands.execute('artifact.rebuild', {}));
-    console.log(JSON.stringify(result, null, 2));
-    return 0;
-  }
-
-  if (args[0] === 'artifact' && args[1] === 'export' && args[2]) {
-    const options = flags(args.slice(3), ['data-root', 'output']);
-    const result = await withApplication(options['data-root'], application =>
-      application.execute('artifact.export', {
-        artifact_id: args[2],
-        output_path: required(options.output, 'output')
-      }, { signal: cliAbortController.signal }));
-    console.log(JSON.stringify(result, null, 2));
-    return 0;
-  }
-
   throw new CliUsageError('未知命令');
 }
 
@@ -1124,11 +1152,14 @@ try {
     if (cliSchedulerConfigPath !== undefined || !args[index + 1]) throw new CliUsageError('scheduler-config 需要唯一、明确的绝对路径');
     cliSchedulerConfigPath = args[index + 1]; args.splice(index, 2); index--;
   }
-  if (cliSchedulerConfigPath !== undefined) cliScheduler = createMediaScheduler(readSchedulingPolicy(cliSchedulerConfigPath));
+  if (cliSchedulerConfigPath !== undefined) {
+    const { readSchedulingPolicy } = await import('../lib/scheduling-policy.js');
+    const { createMediaScheduler } = await import('../lib/media-scheduler.js');
+    cliScheduler = createMediaScheduler(readSchedulingPolicy(cliSchedulerConfigPath));
+  }
   try {
     if (entries.length && args.includes('--plugin-config')) throw new CliUsageError('--plugin-config 与 --provider-extension 不能混用；Provider 插件应通过同一插件装配实例加载');
-    if (args.length && !args.includes('--help') && !args.includes('-h')) cliProviderRegistry = await loadProviderRegistry(entries);
-    process.exitCode = await main(args, cliProviderRegistry);
+    process.exitCode = await main(args, entries);
   } finally { try { await cliProviderRegistry?.dispose(); } finally { try { await cliNetworkManager?.dispose(); } finally { cliScheduler?.dispose(); } } }
 } catch (error) {
   const code = error && error.code || (error?.providerCode === 'IRIS_PROVIDER_DIRECTORY_CREDENTIALS' ? error.providerCode : 'IRIS_CLI_FAILED');

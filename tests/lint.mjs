@@ -314,8 +314,10 @@ for (const [source, start, end] of [
 }
 for (const rel of ['bin/dsh-iris.js', 'lib/actions.js', 'lib/command-service.js']) {
   const source = read(rel);
-  if (!/from ['"][.\/]+(?:lib\/)?generation-input\.js['"]/.test(source)
-      || !/normalizeGenerationInput\s*\(/.test(source)) {
+  const importsNormalizer = rel === 'bin/dsh-iris.js'
+    ? /\{[^}]*\bnormalizeGenerationInput\b[^}]*\}\s*=\s*await import\(['"]\.\.\/lib\/generation-input\.js['"]\)/.test(source)
+    : /import\s*\{[^}]*\bnormalizeGenerationInput\b[^}]*\}\s*from\s*['"]\.\/generation-input\.js['"]/.test(source);
+  if (!importsNormalizer || !/normalizeGenerationInput\s*\(/.test(source)) {
     failures.push(rel + ' 的生成/重试参数必须消费共享规范化边界');
   }
 }

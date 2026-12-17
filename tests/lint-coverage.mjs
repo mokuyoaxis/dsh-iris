@@ -34,6 +34,20 @@ function retryGuard(commandSource, generationSource = generation) {
 observations.currentRetryAccepted = retryGuard(command) === 0;
 observations.missingRetryNormalizationDetected = retryGuard(command.replaceAll('normalizeGenerationInput(', 'removedNormalization(')) > 0;
 observations.missingAudioMappingDetected = retryGuard(command, generation.replace('providerInput.audioUrl = audioUrl', '')) > 0;
+const importsStart = source.indexOf("for (const rel of ['bin/dsh-iris.js', 'lib/actions.js', 'lib/command-service.js'])");
+const importsEnd = source.indexOf('if (!/createCommandService/.test(dshCoreAdapter)', importsStart);
+assert(importsStart >= 0 && importsEnd > importsStart);
+const cli = fs.readFileSync(new URL('../bin/dsh-iris.js', import.meta.url), 'utf8');
+function normalizationGuard(cliSource) {
+  const failures = [];
+  vm.runInNewContext(source.slice(importsStart, importsEnd), { failures, read: name =>
+    name === 'bin/dsh-iris.js' ? cliSource : fs.readFileSync(new URL('../' + name, import.meta.url), 'utf8') });
+  return failures.length;
+}
+observations.dynamicNormalizerAccepted = normalizationGuard(cli) === 0;
+observations.wrongNormalizerModuleDetected = normalizationGuard(cli.replaceAll('../lib/generation-input.js', '../lib/unrelated.js')) > 0;
+observations.missingNormalizerImportDetected = normalizationGuard(cli.replace('GenerationInputError, normalizeGenerationInput', 'GenerationInputError')) > 0;
+observations.missingNormalizerCallDetected = normalizationGuard(cli.replaceAll('normalizeGenerationInput(', 'other(')) > 0;
 console.log(JSON.stringify(observations));
 assert(Object.values(observations).every(Boolean), 'each broken contract and plugin syntax file must be checked');
 assert.equal(contract("import { deriveUserState } from './task-semantics.js'; export function projectCoreTaskUserView() {}"), 0);
