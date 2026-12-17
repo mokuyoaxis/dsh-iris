@@ -49,14 +49,15 @@ try {
     assert.equal(result.stderr, 'IRIS_CLI_USAGE: ' + message + '\n\n' + help.stdout);
   }
   const serve = ['web', 'serve', '--scheduler-config', policy, '--help'];
-  assert.match(run(serve, 1, local).stderr, /^IRIS_SCHEDULER_CONFIG_IO:/);
+  // Node 22.1 can print its JSON module warning before the CLI diagnostic.
+  assert.match(run(serve, 1, local).stderr, /^IRIS_SCHEDULER_CONFIG_IO: /m);
   fs.writeFileSync(policy, '{"schemaVersion":1}', { mode: 0o600 });
   assert.equal(run(serve, 0, local).stdout, help.stdout);
   const presets = run(['mcp', 'presets'], 0, local).stdout;
   assert.equal(JSON.parse(presets).contractVersion, 0);
   const invalid = run(['vision', 'look', '--input', '{}'], 1,
     ['command-service', 'core-runtime', 'doctor', 'local-api', 'plugin-launch', 'chromium-browser']);
-  assert.match(invalid.stderr, /^IRIS_COMMAND_INPUT_INVALID:/);
+  assert.match(invalid.stderr, /^IRIS_COMMAND_INPUT_INVALID: /m);
 
   fs.writeFileSync(entry, `
     import fs from 'node:fs';
@@ -69,7 +70,7 @@ try {
   `);
   const extension = ['--provider-extension', entry];
   assert.equal(run([...extension, 'mcp', 'presets'], 0).stdout, presets);
-  assert.match(run([...extension, 'mcp', 'unknown'], 2).stderr, /^IRIS_CLI_USAGE:/);
+  assert.match(run([...extension, 'mcp', 'unknown'], 2).stderr, /^IRIS_CLI_USAGE: /m);
   assert.equal(fs.readFileSync(events, 'utf8'), 'open close open close ');
   assert(!fs.existsSync(path.join(root, 'unused')));
   console.log('PASS CLI lazy imports, global option order, help output and extension lifecycle');
