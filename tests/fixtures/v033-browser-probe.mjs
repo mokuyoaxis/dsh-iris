@@ -10,7 +10,7 @@ import { commitFlowCreation, prepareFlowCreation } from '../../lib/flow-store.js
 import { writeLocalApiTokenFile } from '../../lib/local-api.js';
 import { ffmpegAvailable } from '../../lib/media-probe.js';
 import { definePlugin, createCorePluginRegistry } from '../../lib/plugins.js';
-import { FLOW_BINDING, FLOW_MODEL, FLOW_SOURCE } from './image-flow-fixture.mjs';
+import { FLOW_BINDING, FLOW_MODEL, FLOW_SOURCE, imageFlowFixture } from './image-flow-fixture.mjs';
 import { AUDIO_WAV, SPEECH_MODEL, TRANSCRIBE_MODEL, audioFlowFixture } from './audio-flow-fixture.mjs';
 
 /** Real Chromium probe for 0.3.3: video i2v/s2v UI, music/v0 + informed retry lineage, outbox overview, and Host-Owned Schema Auto Form. */
@@ -128,12 +128,16 @@ export async function verifyV033Browser({ out, cdp, evaluate, click, wait, choos
     }
   }), { mode: 0o600 });
 
-  const app = createApplicationRuntime({ dataRoot: root, ...audioFlowFixture() });
+  const images = imageFlowFixture(root), audio = audioFlowFixture();
+  const app = createApplicationRuntime({ dataRoot: root, ...audio, resolveImageCandidates: images.resolveImageCandidates,
+    resolveTaskAdapter: task => task.capability === 'image' ? images.resolveTaskAdapter(task) : audio.resolveTaskAdapter(task) });
   const registry = await createCorePluginRegistry({ plugins: [autoFormPlugin] });
   try {
     await app.execute('flow.init', {});
     await app.execute('execution.init', { video: true });
     const { artifact: image } = await app.execute('artifact.import', { image_bytes: FLOW_SOURCE });
+    const { run: edit } = await app.execute('flow.create', { source_artifact_id: image.id, model_ref: FLOW_MODEL, prompt: 'gallery cursor' });
+    await app.execute('flow.continue', { run_id: edit.id });
     const speech = await app.execute('creation.speech', { key: crypto.randomUUID(), value: { modelRef: SPEECH_MODEL, text: '作品库' } });
     const { run: voice } = await app.execute('flow.continue', { run_id: speech.flow.run.id });
     for (let i = 0; i < 2; i++) {
@@ -193,11 +197,16 @@ export async function verifyV033Browser({ out, cdp, evaluate, click, wait, choos
     const musicId = await evaluate('location.hash.slice(1)');
     const { run: music } = await app.execute('flow.inspect', { run_id: musicId });
     const input = { model_ref: music.input.model_ref, prompt: music.input.prompt };
+    const imageIds = [];
     await app.run('writer', rt => rt.run('execute', ({ dataRoot }) => {
-      for (let i = 0; i < 21; i++) {
-        commitFlowCreation(dataRoot, prepareFlowCreation({ providerBinding: FLOW_BINDING,
+      // The selectable edit is #60, the cursor for the last five rows.
+      for (let i = 0; i < 65; i++) {
+        if (i === 59) { imageIds.push(edit.id); continue; }
+        const intent = prepareFlowCreation({ providerBinding: FLOW_BINDING,
           source: { artifactId: image.id, sha256: image.digest.value },
-          input: { model_ref: FLOW_MODEL, source_artifact_id: image.id, prompt: 'gallery page', n: 1 } }));
+          input: { model_ref: FLOW_MODEL, source_artifact_id: image.id, prompt: 'gallery page', n: 1 } });
+        intent.createdAt = new Date(Date.parse(edit.createdAt) + 59 - i).toISOString();
+        imageIds.push(commitFlowCreation(dataRoot, intent).id);
       }
       for (let i = 0; i < 41; i++) {
         const intent = prepareFlowCreation({ recipe: music.recipe, providerBinding: music.providerBinding, input });
@@ -219,9 +228,50 @@ export async function verifyV033Browser({ out, cdp, evaluate, click, wait, choos
     const labels = "document.querySelectorAll('#gallery-grid .gallery-match')";
     await field('#gallery-search', image.id);
     await wait(() => evaluate(`${galleryIdle}&&${labels}.length===20&&!${more}.hidden`), 'image source matches the first page');
-    await click('#gallery-more');
-    await wait(() => evaluate(`${galleryIdle}&&${labels}.length===21&&${more}.hidden`), 'image source matches both pages');
+    await click('[data-filter="unselected"]');
+    await wait(() => evaluate(`${galleryIdle}&&${labels}.length===20`), 'unselected image search');
+    for (const count of [40, 60]) {
+      await click('#gallery-more');
+      await wait(() => evaluate(`${galleryIdle}&&${labels}.length===${count}&&!${more}.hidden`), 'image source matches ' + count + ' rows');
+    }
     await check('each image card describes the matching source', `[...${cards}].every(n=>n.getAttribute('aria-description')==='匹配作品 · 用作来源')`);
+    const listRequests = () => report.requests.filter(item => new URL(item.url).pathname === '/api/v0/runs').length;
+    const editCard = '[data-gallery-run="' + edit.id + '"]';
+    await click(editCard);
+    await status('图片已就绪');
+    const beforeReturn = listRequests();
+    await dimensions(320, 844);
+    await click('#gallery-return');
+    await check('return restores 60 cards and focus across a resize', `${cards}.length===60&&document.activeElement===${cards}[59]&&document.activeElement.getBoundingClientRect().top<innerHeight`);
+    assert.equal(listRequests(), beforeReturn);
+    await click(editCard);
+    await status('图片已就绪');
+    await click('#select-source');
+    await status('已选择原图');
+    await wait(() => evaluate("document.querySelector('#selection-feedback').textContent.includes('选择已保存')"), 'selection saved');
+    await click('#media-tab');
+    await check('selecting the cursor removes only that card and restores filter focus',
+      `${cards}.length===59&&document.activeElement.dataset.filter==='unselected'&&document.querySelector('[data-filter=selected] span').textContent==='1'&&document.querySelector('[data-filter=unselected] span').textContent==='64'`);
+    await click('#gallery-more');
+    await wait(() => evaluate(`${galleryIdle}&&${cards}.length===64&&${more}.hidden`), 'load remaining items after the cursor leaves the filter');
+    assert.deepEqual(await evaluate(`[...${cards}].map(n=>n.dataset.galleryRun)`), imageIds.filter(id => id !== edit.id));
+    await click('[data-filter="all"]');
+    await wait(() => evaluate(`${galleryIdle}&&${cards}.length===20`), 'reset to the first page');
+    // Send a real cursor from another category to exercise server rejection.
+    await evaluate(`(() => {
+      const original = window.fetch;
+      window.fetch = (url, options) => {
+        const page = new URL(url, location.origin);
+        if (page.pathname !== '/api/v0/runs' || !page.searchParams.has('cursor')) return original(url, options);
+        window.fetch = original;
+        page.searchParams.set('cursor', '${voice.id}');
+        return original(page.href, options);
+      };
+    })()`);
+    await click('#gallery-more');
+    await wait(() => evaluate(`${galleryIdle}&&${feedback}.includes('分页位置已失效')`), 'invalid cursor resets the gallery');
+    await check('invalid cursor replaces the list without duplicates', `${cards}.length===20&&${cards}[0].dataset.galleryRun==='${imageIds[0]}'`);
+    await dimensions(390, 844);
     // Pasting a music artifact ID while on default image tab offers one-click cross-category search.
     const artifactSearch = music.output.artifactId.toUpperCase();
     await field('#gallery-search', artifactSearch);
@@ -248,6 +298,7 @@ export async function verifyV033Browser({ out, cdp, evaluate, click, wait, choos
     await check('Enter opens the original speech', `location.hash.slice(1)==='${voice.id}'`);
     await click('#media-tab');
     await wait(() => evaluate(`${galleryIdle}&&${labels}.length===3`), 'return restores shared audio matches');
+    await check('audio return focuses the open button', `document.activeElement===${cards}[2].querySelector('button')`);
     await dimensions(390, 844);
     await field('#gallery-search', '');
     await wait(() => evaluate(`${galleryIdle}&&${labels}.length===0&&${cards}.length===20`), 'clearing search drops all match labels');

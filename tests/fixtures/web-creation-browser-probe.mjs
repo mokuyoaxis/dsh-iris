@@ -141,18 +141,33 @@ export async function verifyWebCreationBrowser({ out, cdp, evaluate, click, wait
     await click('[data-filter="unselected"]'); await wait(() => evaluate("!document.querySelector('#gallery-empty').hidden"), 'empty filtered gallery');
     await check('empty filter never substitutes sample artwork', "document.querySelectorAll('.gallery-card').length===0");
     await click('[data-filter="selected"]'); await wait(() => evaluate("document.querySelectorAll('.gallery-card').length===1"), 'selected gallery');
+    await evaluate(`(() => {
+      const input = document.querySelector('#gallery-search');
+      input.value = '${selected.toUpperCase()}';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    })()`);
+    const match = "document.querySelector('.gallery-match')?.textContent";
+    await wait(() => evaluate(match + "==='匹配作品 · 本流程产出、已选用'"), 'search selected output');
     await click('.gallery-card'); await readyRun(id);
     await app.execute('flow.select', { run_id: id, artifact_id: (await app.execute('flow.inspect', { run_id: id })).run.source.artifactId });
     const beforeConflict = posts().length; await click('#select-source');
     await wait(() => evaluate("document.querySelector('#selection-feedback').textContent.includes('已核对当前选择')"), 'stale selection readback');
     await check('a stale choice is rejected and current choice is read without automatic rewrite', "document.querySelector('#select-source').getAttribute('aria-pressed')==='true'");
     assert.equal(posts().length, beforeConflict + 1);
+    await click('#gallery-return');
+    await check('conflict readback removes only the selection role and keeps the selected count',
+      match + "==='匹配作品 · 本流程产出'&&document.querySelector('[data-filter=selected] span').textContent==='1'");
+    await click('.gallery-card'); await readyRun(id);
     await cdp('Fetch.enable', { patterns: [{ urlPattern: session.origin + '/api/v0/runs/' + id + '/selection', requestStage: 'Response' }] });
     await click('#select-output'); await wait(() => pausedResponses.length > 0, 'held committed selection');
     await cdp('Fetch.failRequest', { requestId: pausedResponses.shift(), errorReason: 'ConnectionClosed' }); await cdp('Fetch.disable');
     await wait(() => evaluate("document.querySelector('#select-output').getAttribute('aria-pressed')==='true'&&document.querySelector('#selection-feedback').textContent.includes('已核对当前选择')"), 'lost choice GET recovery');
     result.checks.push('lost selection response reads current choice instead of replaying POST');
+    await click('#gallery-return');
+    await check('lost response recovery restores the selection role once', match + "==='匹配作品 · 本流程产出、已选用'");
+    await click('.gallery-card'); await readyRun(id);
     const beforeReload = posts().length; await login({ keepHash: true }); await readyRun(id);
+    await check('direct run after reload has no gallery origin', "document.querySelector('#gallery-return').hidden");
     assert.equal(posts().length, beforeReload); assert.equal(fixture.calls.submit.length, 1);
     await check('reload validates the retained tab login and never generates', "!!sessionStorage.getItem('iris.workbench.session.v0')&&Object.keys(localStorage).every(key=>key==='iris.panel.appearance.v0')&&!document.querySelector('#token').value&&!location.search");
     for (const width of [390, 320]) {
