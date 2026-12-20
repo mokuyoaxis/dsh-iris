@@ -4,6 +4,14 @@
 
 ## [Unreleased]
 
+## [0.3.9] - 2026-12-20
+
+**Iris 0.3.9** 让你从流程详情返回作品库后继续浏览，并缩短部分 CLI 命令的启动时间。详见[发行说明](docs/releases/0.3.9.md)。
+
+- 在同一次工作台连接中返回作品库，保留已加载的列表和筛选条件，焦点回到原卡片。若选用后该卡片退出「未选择」列表，焦点回到筛选按钮。
+- 窄屏卡片优先显示模型名，时间和供应商可换行显示。完整模型引用仍可搜索。
+- CLI 按命令加载所需模块，减少帮助、视觉输入检查和本地作品读取的启动开销。
+
 ## [0.3.8] - 2026-12-16
 
 **Iris 0.3.8** 帮助你从多条流程中找到作品的出处。详见[发行说明](docs/releases/0.3.8.md)。
@@ -646,7 +654,8 @@ Iris 0.2.0 要求 Node.js ≥ 22.0.0，DSH 插件仅支持 `0.2.0-rc.2`；旧宿
 - 上传采用流式限额、临时 `.part` 文件和原子落盘，失败时会清理未完成文件。
 - 修改状态的路由拒绝明确的跨站请求，媒体文件继续使用随机能力令牌访问。
 
-[Unreleased]: https://github.com/mokuyoaxis/dsh-iris/compare/v0.3.8...HEAD
+[Unreleased]: https://github.com/mokuyoaxis/dsh-iris/compare/v0.3.9...HEAD
+[0.3.9]: https://github.com/mokuyoaxis/dsh-iris/compare/v0.3.8...v0.3.9
 [0.3.8]: https://github.com/mokuyoaxis/dsh-iris/compare/v0.3.7...v0.3.8
 [0.3.7]: https://github.com/mokuyoaxis/dsh-iris/compare/v0.3.6...v0.3.7
 [0.3.6]: https://github.com/mokuyoaxis/dsh-iris/compare/v0.3.5...v0.3.6
