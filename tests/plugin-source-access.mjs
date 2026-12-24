@@ -17,7 +17,7 @@ assert(large.length > 8 * 1024 * 1024 && large.length < 20 * 1024 * 1024);
 function plugin(id) {
   const inputSchema = { type: 'object', properties: { source: { type: 'string', pattern: '^artifact_[a-f0-9]{24}$' },
     unbound: { type: 'string', pattern: '^artifact_[a-f0-9]{24}$' } }, required: ['source'], additionalProperties: false };
-  return definePlugin({ manifest: { contractVersion: 0, id, version: '0.1.0', compatibility: { min: '0.3.0-alpha.1', maxExclusive: '0.4.0' }, contributions: {
+  return definePlugin({ manifest: { contractVersion: 0, id, version: '0.1.0', compatibility: { min: '0.3.0-alpha.1', maxExclusive: '0.5.0' }, contributions: {
     operations: [
       ...['copy', 'large'].map(name => ({ id: name, version: '0.1.0', title: name, mode: 'writer', commands: ['artifact.read', 'artifact.import'], artifactInputs: ['source'], inputSchema })),
       { id: 'info', version: '0.1.0', title: 'Info', mode: 'reader', commands: ['artifact.list'], inputSchema: { type: 'object', properties: {}, additionalProperties: false } }

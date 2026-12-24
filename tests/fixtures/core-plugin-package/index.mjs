@@ -4,7 +4,7 @@ import fs from 'node:fs';
 
 export function fixturePlugin({ version = '1.0.0', providerVersion = '1.0.0', operation, activated = () => {}, disposed = () => {} } = {}) {
   return definePlugin({
-    manifest: { contractVersion: 0, id: 'example.media', version, compatibility: { min: '0.3.0-alpha.1', maxExclusive: '0.4.0' }, contributions: {
+    manifest: { contractVersion: 0, id: 'example.media', version, compatibility: { min: '0.3.0-alpha.1', maxExclusive: '0.5.0' }, contributions: {
       providers: [{ id: 'images', version: providerVersion, title: 'Controlled fixture images', capabilities: ['image-gen'], configuration: [{ key: 'baseUrl', label: 'URL', type: 'url', required: true }] }],
       operations: [
         { id: 'list', version: '1.0.0', title: 'List images', mode: 'reader', commands: ['artifact.list'], inputSchema: {

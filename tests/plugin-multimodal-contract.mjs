@@ -23,7 +23,7 @@ const services = [], registries = [], hosts = [], apps = [];
 const legacyPlugin = definePlugin({
   manifest: {
     contractVersion: 0, id: 'example.legacy', version: '1.0.0',
-    compatibility: { min: '0.3.0-alpha.1', maxExclusive: '0.4.0' },
+    compatibility: { min: '0.3.0-alpha.1', maxExclusive: '0.5.0' },
     contributions: {
       operations: [{
         id: 'readimg', version: '1.0.0', title: 'Legacy Image Reader', mode: 'reader',
@@ -49,7 +49,7 @@ const legacyPlugin = definePlugin({
 const multimodalPlugin = definePlugin({
   manifest: {
     contractVersion: 0, id: 'example.mm', version: '1.0.0',
-    compatibility: { min: '0.3.0-alpha.1', maxExclusive: '0.4.0' },
+    compatibility: { min: '0.3.0-alpha.1', maxExclusive: '0.5.0' },
     contributions: {
       operations: [{
         id: 'transform', version: '1.0.0', title: 'Multimodal Inspector & Importer', mode: 'writer',
@@ -159,7 +159,7 @@ try {
   assert.throws(() => definePlugin({
     manifest: {
       contractVersion: 0, id: 'example.bad-mm', version: '1.0.0',
-      compatibility: { min: '0.3.0-alpha.1', maxExclusive: '0.4.0' },
+      compatibility: { min: '0.3.0-alpha.1', maxExclusive: '0.5.0' },
       contributions: { operations: [{ id: 'op', version: '1.0.0', title: 'Bad', mode: 'reader', commands: ['artifact.read'],
         artifactInputs: ['id'], artifactInputTypes: { unknownField: ['audio'] },
         inputSchema: { type: 'object', properties: { id: { type: 'string' } }, additionalProperties: false } }] }
@@ -328,7 +328,7 @@ try {
   const pluginSdkUrl = new URL('../lib/plugins.js', import.meta.url).href;
   fs.writeFileSync(pluginEntry, [
     `import { definePlugin } from ${JSON.stringify(pluginSdkUrl)};`,
-    "export default definePlugin({ manifest: { contractVersion: 0, id: 'example.diag', version: '1.0.0', compatibility: { min: '0.3.0-alpha.1', maxExclusive: '0.4.0' },",
+    "export default definePlugin({ manifest: { contractVersion: 0, id: 'example.diag', version: '1.0.0', compatibility: { min: '0.3.0-alpha.1', maxExclusive: '0.5.0' },",
     "  contributions: { operations: [{ id: 'auto', version: '1.0.0', title: 'Auto Form Op', mode: 'reader', commands: ['artifact.read'], artifactInputs: ['fileId'], artifactInputTypes: { fileId: ['audio', 'text'] }, ui: { category: 'local-tool', summary: 'Zero frontend form' },",
     "    inputSchema: { type: 'object', properties: { fileId: { type: 'string', pattern: '^artifact_[a-f0-9]{24}$' } }, required: ['fileId'], additionalProperties: false } }] } },",
     "  activate: () => ({ operations: { auto: async () => ({ ok: true }) } }) });"

@@ -44,7 +44,7 @@ export async function verifyV033Browser({ out, cdp, evaluate, click, wait, choos
   const autoFormPlugin = definePlugin({
     manifest: {
       contractVersion: 0, id: 'example.auto-mm', version: '1.0.0',
-      compatibility: { min: '0.3.0-alpha.1', maxExclusive: '0.4.0' },
+      compatibility: { min: '0.3.0-alpha.1', maxExclusive: '0.5.0' },
       contributions: {
         operations: [{
           id: 'analyze', version: '1.0.0', title: '音频特征摘要（零前端）', mode: 'writer',

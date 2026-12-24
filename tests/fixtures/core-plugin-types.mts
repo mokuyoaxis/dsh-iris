@@ -9,7 +9,7 @@ const mediaKind: PluginMediaKind = PLUGIN_MEDIA_KINDS[0];
 void mediaKind;
 
 const plugin = definePlugin({
-  manifest: { contractVersion: 0, id: 'example.types', version: '1.0.0', compatibility: { min: '0.3.0-alpha.1', maxExclusive: '0.4.0' }, contributions: {
+  manifest: { contractVersion: 0, id: 'example.types', version: '1.0.0', compatibility: { min: '0.3.0-alpha.1', maxExclusive: '0.5.0' }, contributions: {
     operations: [{ id: 'list', version: '1.0.0', title: 'List', mode: 'reader', commands: ['artifact.list', 'artifact.lineage'],
       artifactInputs: ['audioId'], artifactInputTypes: { audioId: ['audio', 'text'] }, artifactOutputKinds: ['json'],
       ui: { category: 'local-tool', summary: 'Inspect artifacts and lineage' },

@@ -30,7 +30,7 @@ description: "Complete multi-step Iris creative requests and coordinated media a
 
 ## 完成素材衔接
 
-每步保留实际返回的Task、Artifact和附件ID。下一步需要Core ID时直接复用；需要宿主文件时先明确导出。TTS与Music当前返回Core音频及播放链接，不能把链接作为 `audio_path`。
+每步保留实际返回的Task、Artifact和附件ID。下一步需要Core ID时直接复用；需要宿主文件时先明确导出。TTS与Music当前返回Core音频及播放链接，不能把链接作为 `audio_path`。在多目录工作区（含附加目录）中引用本地素材时，始终传递规范绝对路径，不假设工具按当前目录补全相对路径。
 
 完成一个步骤后再启动依赖它的生成。排队、运行中或交付失败都不代表文件已经存在。已有完整作品的补交付、人工重试和Music内置502重试的区别，按需阅读[任务恢复说明](references/task-v2-recovery.md)。
 

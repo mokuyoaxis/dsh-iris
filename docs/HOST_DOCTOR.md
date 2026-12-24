@@ -40,7 +40,8 @@ Iris 0.2.5 将 Doctor 与 package 顶层/嵌套 DSH engines 及客户端 peer �
 - 插件身份与 npm 版本；
 - Iris Agent工具名（0.2.4为17个，0.2.3为16个）；
 - 随包的 `iris-use`、`iris-compose-media`、`iris-verify-ui`，缺失iris-use明确报告；
-- `/iris/media`、`/iris/api`、`/iris/api/actions`、`/iris/render` 四组逻辑路由。
+- `/iris/media`、`/iris/api`、`/iris/api/actions`、`/iris/render` 四组逻辑路由；
+- 在 DSH `0.4.0+` 上若宿主提供 `auxiliaryModel` 服务，还会登记只读的辅助模型槽位声明账本（`iris-prompt-optimize`、`iris-vision`），`auxiliary-model` 检查项仅读取该账本与能力快照，不触发任何 `resolve()` 或模型目录查询（在 DSH `0.1.2`–`0.3.0` 上报告未启用并沿用主对话/默认模型，不产生误报警告）。
 
 客户端通过 `POST /iris/api/host-client` 回报插件 ID、静态客户端版本、协议版本和已执行的 Slot 名单。接口拒绝额外字段、未知 Slot、错误插件身份、空版本和无效协议号；同一前端版本的并发报告只做 Slot 单调并集，避免乱序请求把完整证据覆盖成部分证据。报告只保存在内存，不参与认证、任务执行或能力授权，也不接收 API Key、草稿、会话、附件或 Provider 数据。
 

@@ -174,7 +174,7 @@ try {
   function lifecyclePlugin({ slow = false, failCleanup = false } = {}) {
     fs.writeFileSync(lifecycleEntry, `import fs from 'node:fs';
 import { definePlugin } from ${JSON.stringify(sdk)};
-export default definePlugin({manifest: {contractVersion:0,id:'example.lifecycle',version:'1.0.0',compatibility:{min:'0.3.0-alpha.1',maxExclusive:'0.4.0'},
+export default definePlugin({manifest: {contractVersion:0,id:'example.lifecycle',version:'1.0.0',compatibility:{min:'0.3.0-alpha.1',maxExclusive:'0.5.0'},
 contributions:{operations:[{id:'read',version:'1.0.0',title:'Lifecycle fixture',mode:'reader',commands:['artifact.list'],inputSchema:{type:'object',properties:{},additionalProperties:false}}]}},
 async activate(context) { context.onDispose(() => { fs.appendFileSync(${JSON.stringify(lifecycle)}, JSON.stringify({event:'dispose'}) + String.fromCharCode(10));
 ${failCleanup ? "throw new Error('controlled cleanup failure');" : ''} });

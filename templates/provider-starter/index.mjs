@@ -59,7 +59,7 @@ function httpFailure(response, operation) {
 
 export default definePlugin({
   manifest: { contractVersion: 0, id: 'example.wan-image', version: '0.1.0',
-    compatibility: { min: '0.3.0-alpha.1', maxExclusive: '0.4.0' },
+    compatibility: { min: '0.3.0-alpha.1', maxExclusive: '0.5.0' },
     contributions: { providers: [{ id: 'images', version: '0.1.0', title: 'Wan 2.6 async image reference', capabilities: ['image-gen'],
       configuration: [{ key: 'baseUrl', type: 'url', label: 'Workspace API root', required: true },
         { key: 'mediaBaseUrl', type: 'url', label: 'Separate media API root', advanced: true },

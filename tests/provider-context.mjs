@@ -20,7 +20,7 @@ const server = http.createServer(async (req, res) => {
 server.listen(0, '127.0.0.1'); await once(server, 'listening'); const origin = `http://127.0.0.1:${server.address().port}`;
 function definition({ cleanup = () => events.push('disposed'), streaming = false } = {}) {
   return definePlugin({ manifest: { contractVersion: 0, id: 'example.context', version: '1.0.0',
-    compatibility: { min: '0.3.0-alpha.1', maxExclusive: '0.4.0' },
+    compatibility: { min: '0.3.0-alpha.1', maxExclusive: '0.5.0' },
     contributions: { providers: [{ id: 'images', version: '1.0.0', title: 'Context fixture', capabilities: ['image-gen'] }] } },
   activate({ onDispose }) {
     onDispose(cleanup);

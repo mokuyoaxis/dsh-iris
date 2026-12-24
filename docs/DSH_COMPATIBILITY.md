@@ -2,6 +2,13 @@
 
 Iris与DSH的版本号独立。安装前运行 `dsh --version`，并核对要安装的Iris版本；发布状态见 [README](../README.md)。
 
+## Iris 0.4.0-alpha.1（预发布）
+
+沿用 [0.3.10 建立的 32 个准确 DSH 版本](#iris-0310)（零生产依赖新增，对 DSH `0.1.2`–`0.3.0-rc.5` 保持完全向后兼容），并针对 **DSH `0.4.0-alpha.1`** 新增两项原生协同与隔离验收：
+
+- **按任务辅助模型（`ctx.auxiliaryModel`）**：在 DSH `0.4.0+` 上自动绑定 `iris-prompt-optimize`（默认跟随共享辅助模型、最低思考力度）与 `iris-vision`（默认跟随主模型、保留 `inputModalities.includes('image')` 硬门禁），`prompt-optimizer.json` 的显式 `fixed` 路由始终优先；[Host Doctor](HOST_DOCTOR.md) 新增零调用的 `auxiliary-model` 只读检查项。
+- **多目录工作区隔离**：Core 数据根与产物继续严格留在 `$DSH_HOME`，不向会话主目录或 `otherDirectories` 隐式写入缓存文件；`iris_import_image` 等路径参数保持拒绝相对路径，须使用规范绝对路径。
+
 ## Iris 0.3.10
 
 在 0.3.7 建立的 27 个准确版本基础上，0.3.10 扩充 **5 个准确 DSH 版本**（`0.3.0-rc.2`、`0.3.0-rc.3`、`0.3.0-rc.4`、`0.3.0-rc.5`、`0.4.0-alpha.1`），将受支持的准确宿主版本扩充至 **32 个**。

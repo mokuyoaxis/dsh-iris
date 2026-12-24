@@ -41,7 +41,7 @@ let pluginMusicCalls = 0;
 const musicPlugin = definePlugin({
   manifest: {
     contractVersion: 0, id: 'example.music-engine', version: '1.0.0',
-    compatibility: { min: '0.3.0-alpha.1', maxExclusive: '0.4.0' },
+    compatibility: { min: '0.3.0-alpha.1', maxExclusive: '0.5.0' },
     contributions: {
       providers: [{ id: 'synth', version: '1.0.0', title: 'Plugin Music Synth', capabilities: ['music-gen'] }]
     }

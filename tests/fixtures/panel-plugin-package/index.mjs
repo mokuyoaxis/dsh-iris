@@ -1,7 +1,7 @@
 import { definePlugin } from '@mokuyoaxis/dsh-iris/plugins';
 
 export default definePlugin({
-  manifest: { contractVersion: 0, id: 'example.panel', version: '1.0.0', compatibility: { min: '0.3.0-alpha.1', maxExclusive: '0.4.0' }, contributions: {
+  manifest: { contractVersion: 0, id: 'example.panel', version: '1.0.0', compatibility: { min: '0.3.0-alpha.1', maxExclusive: '0.5.0' }, contributions: {
     pages: [
       { id: 'library', title: '扩展作品台', version: '1.0.0', entry: 'web/library.mjs', styles: ['web/style.css'] },
       { id: 'slow', title: '延迟挂载', version: '1.0.0', entry: 'web/slow.mjs' },

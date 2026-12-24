@@ -109,7 +109,7 @@ try {
   checks.push('confirmed removal prunes only affected manual references with private backups, preserves original history/artifacts and does not persist monitoring');
   assert.equal(calls.filter(call => call.method === 'POST').length, 1);
   const registry = await createCorePluginRegistry({ plugins: [definePlugin({ manifest: { contractVersion: 0, id: 'example.invalid-root', version: '1.0.0',
-    compatibility: { min: '0.3.0-alpha.1', maxExclusive: '0.4.0' }, contributions: { providers: [
+    compatibility: { min: '0.3.0-alpha.1', maxExclusive: '0.5.0' }, contributions: { providers: [
       { id: 'images', version: '1.0.0', title: 'Invalid root fixture', capabilities: ['image-gen'] }
     ] } }, activate: () => ({ providers: { images: { normalizeEndpoint: normalizeMediaEndpoint, createAdapter() {
       throw new ProviderContractError('Invalid root: ' + key, { stage: 'validate', category: 'invalid_request', acceptance: 'not_accepted' });

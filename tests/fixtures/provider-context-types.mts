@@ -36,7 +36,7 @@ function adapter(provider: Readonly<ProviderConnection>, context: Readonly<Provi
   return defineProviderAdapter({ id: provider.id, protocol: 'example.types.images', capabilities: ['image'], operations,
     unsupported: { poll: 'example', cancel: 'example', download: 'example' } });
 }
-definePlugin({ manifest: { contractVersion: 0, id: 'example.types', version: '1.0.0', compatibility: { min: '0.3.0-alpha.1', maxExclusive: '0.4.0' },
+definePlugin({ manifest: { contractVersion: 0, id: 'example.types', version: '1.0.0', compatibility: { min: '0.3.0-alpha.1', maxExclusive: '0.5.0' },
   contributions: { providers: [{ id: 'images', version: '1.0.0', title: 'Example', capabilities: ['image-gen', 'video-gen'] }] } },
   activate: () => ({ providers: { images: {
     normalizeEndpoint: normalizeMediaEndpoint,

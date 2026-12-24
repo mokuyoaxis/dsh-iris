@@ -81,7 +81,7 @@ const pluginSubmits = [];
 const customVideoPlugin = definePlugin({
   manifest: {
     contractVersion: 0, id: 'example.custom-video', version: '1.0.0',
-    compatibility: { min: '0.3.0-alpha.1', maxExclusive: '0.4.0' },
+    compatibility: { min: '0.3.0-alpha.1', maxExclusive: '0.5.0' },
     contributions: {
       providers: [{ id: 'proto', version: '1.0.0', title: 'Custom Video Protocol', capabilities: ['video-gen'] }]
     }

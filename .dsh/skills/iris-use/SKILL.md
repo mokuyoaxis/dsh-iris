@@ -35,7 +35,7 @@ description: "Use dsh-iris for a single media operation or an existing task: ima
 
 ## 交付与继续已有工作
 
-交付实际返回的图片附件、Artifact ID、播放链接或文本，并保留 Task ID。Core ID、会话附件 ID、HTTP 播放链接和宿主文件路径是不同输入，按下一步需要使用或导出，不推测存储路径。
+交付实际返回的图片附件、Artifact ID、播放链接或文本，并保留 Task ID。Core ID、会话附件 ID、HTTP 播放链接和宿主文件路径是不同输入，按下一步需要使用或导出，不推测存储路径。多目录工作区（含附加目录）中传给 `image_path`、`video_path`、`audio_path` 或 `first_frame_path` 的文件仍须使用规范绝对路径；Iris 的任务与作品保存在 `$DSH_HOME`，不会向工作区目录隐式写入缓存文件。
 
 已有任务的失败、恢复、取消或重试，按需阅读[任务恢复说明](../iris-compose-media/references/task-v2-recovery.md)。Music 工具内部的有限502重试由参数控制；Agent 不在外层再包重试循环。
 

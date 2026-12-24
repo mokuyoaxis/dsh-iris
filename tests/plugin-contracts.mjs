@@ -46,8 +46,12 @@ checks.push('closed manifests, namespaces, contribution identity, command modes,
 
 let activated = 0;
 const definition = fixturePlugin({ activated: () => activated++ });
+const legacyWindow = definePlugin(changed(m => { m.compatibility.maxExclusive = '0.4.0'; }));
 await assert.rejects(createCorePluginRegistry({ plugins: [definition], coreVersion: '0.2.6' }), { code: 'IRIS_PLUGIN_INCOMPATIBLE' });
-await assert.rejects(createCorePluginRegistry({ plugins: [definition], coreVersion: '0.4.0' }), { code: 'IRIS_PLUGIN_INCOMPATIBLE' });
+await assert.rejects(createCorePluginRegistry({ plugins: [definition], coreVersion: '0.5.0' }), { code: 'IRIS_PLUGIN_INCOMPATIBLE' });
+await assert.rejects(createCorePluginRegistry({ plugins: [legacyWindow], coreVersion: '0.4.0' }), { code: 'IRIS_PLUGIN_INCOMPATIBLE' });
+const legacyAlpha = await createCorePluginRegistry({ plugins: [legacyWindow], coreVersion: '0.4.0-alpha.1' });
+await legacyAlpha.dispose();
 await assert.rejects(createCorePluginRegistry({ plugins: [definition, definition], coreVersion: '0.3.0-alpha.1' }), { code: 'IRIS_PLUGIN_INVALID' });
 for (const kind of ['providers', 'operations', 'pages', 'renderers']) {
   const collision = changed(m => { m.id = 'example'; m.contributions[kind][0].id = 'media.' + m.contributions[kind][0].id; });
@@ -77,7 +81,7 @@ try {
 } finally { await registry.dispose(); }
 
 const sequence = [];
-const simple = (id, activate) => definePlugin({ manifest: { contractVersion: 0, id, version: '1.0.0', compatibility: { min: '0.3.0-alpha.1', maxExclusive: '0.4.0' },
+const simple = (id, activate) => definePlugin({ manifest: { contractVersion: 0, id, version: '1.0.0', compatibility: { min: '0.3.0-alpha.1', maxExclusive: '0.5.0' },
   contributions: { pages: [{ id: 'main', version: '1.0.0', title: 'Main', entry: 'main.js' }] } }, activate });
 await assert.rejects(createCorePluginRegistry({ coreVersion: '0.3.0-alpha.1', plugins: [
   simple('example.first', ctx => { ctx.onDispose(() => sequence.push('first')); return {}; }),

@@ -3,7 +3,7 @@ import { definePlugin } from '@mokuyoaxis/dsh-iris/plugins';
 
 /** Optional real business plugin. Uses public SDK and Sharp only; no filesystem or Core internals. */
 export default definePlugin({
-  manifest: { contractVersion: 0, id: 'community.contact-sheet', version: '0.1.0', compatibility: { min: '0.3.0-alpha.1', maxExclusive: '0.4.0' }, contributions: {
+  manifest: { contractVersion: 0, id: 'community.contact-sheet', version: '0.1.0', compatibility: { min: '0.3.0-alpha.1', maxExclusive: '0.5.0' }, contributions: {
     operations: [{ id: 'create', version: '0.1.0', title: '多图对照板', mode: 'writer',
       commands: ['artifact.read', 'artifact.import'], artifactInputs: ['artifactIds'],
       inputSchema: { type: 'object', properties: {

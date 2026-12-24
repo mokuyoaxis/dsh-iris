@@ -16,6 +16,10 @@ import vm from 'node:vm';
 import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import {
+  detectAuxiliaryModelCapability,
+  detectMultiDirectoryWorkspaceCapability
+} from './dsh-host-capabilities.mjs';
 
 const rawArgs = process.argv.slice(2);
 const parsedArgs = new Map();
@@ -52,6 +56,7 @@ function irisImport(rel) {
 const currentPackage = JSON.parse(fs.readFileSync(resolveIrisFile('package.json'), 'utf8'));
 assert.equal(currentPackage.name, '@mokuyoaxis/dsh-iris');
 const { isSupportedDshVersion, SUPPORTED_DSH_VERSIONS, DSH_SUPPORT_RANGE } = await irisImport('lib/dsh-compatibility.js');
+const { comparePluginVersions } = await irisImport('lib/plugin-contract.js');
 
 const manifest = JSON.parse(fs.readFileSync(path.join(dshRoot, 'package.json'), 'utf8'));
 assert.equal(manifest.name, '@deepseek-ai/dsh');
@@ -305,7 +310,14 @@ try {
   const modelRequests = [];
   class FixtureAdapter extends LlmAdapter {
     async resolveModel(provider, id) {
-      return { provider, id, name: id, inputModalities: id === 'fixture-vision' ? ['text', 'image'] : ['text'] };
+      return {
+        provider,
+        id,
+        name: id,
+        inputModalities: ['fixture-vision', 'fixture-vision-alt'].includes(id) ? ['text', 'image'] : ['text'],
+        ...(id === 'fixture-aux-fast' ? { reasoning: { efforts: [{ id: 'minimal', name: 'Minimal' }, { id: 'off', name: 'Off' }, { id: 'high', name: 'High' }] } } : {}),
+        ...(id === 'fixture-aux-custom' ? { reasoning: { efforts: [{ id: 'low', name: 'Low' }, { id: 'high', name: 'High' }] } } : {})
+      };
     }
     async *stream(request) {
       modelCalls++;
@@ -1013,26 +1025,420 @@ try {
     const before = modelCalls;
     const provider = config.upsert({ name: 'health fixture', auth: 'none', baseUrl: 'https://health.fixture.invalid/v1',
       mediaProtocol: 'openai-images', models: [{ id: 'fixture-vision', capabilities: ['vision'] }] });
-    config.setAssignmentOrder('vision', [provider.id + '::fixture-vision']);
-    const list = async () => {
-      const response = await fetch(allowedOrigin + '/iris/api/actions/providers_list', { method: 'POST',
-        headers: { 'Content-Type': 'application/json' }, body: '{}' });
-      assert.equal(response.status, 200);
-      return (await response.json()).providers.find(value => value.id === provider.id).models[0].health.vision;
-    };
-    config.recordRateLimit({ providerId: provider.id, modelId: 'fixture-vision', capability: 'vision', retryAfterMs: 120000 });
-    const cooling = await list(); assert(cooling.retryAt); assert.equal(cooling.category, 'rate_limit');
-    const state = await (await fetch(allowedOrigin + '/iris/api/state')).json();
-    assert.equal(state.health.capabilities.vision.retryAt, cooling.retryAt);
-    config.recordProviderHealth(provider.id, 'fixture-vision', 'vision', {
-      ok: false, source: 'probe', category: 'quota', httpStatus: 403, note: 'Free quota exhausted.' });
-    config.resetCache();
-    const exhausted = await list(); assert.equal(exhausted.reason, 'free_quota'); assert.equal(exhausted.retryAt, undefined);
-    assert.deepEqual(config.pickAllFor('vision'), []);
-    config.setModelVerified(provider.id, 'fixture-vision', 'vision', { ok: true });
-    assert.equal((await list()).status, 'verified');
-    assert.equal(modelCalls, before, '这里只注入健康事实，不发起模型验证');
+    try {
+      config.setAssignmentOrder('vision', [provider.id + '::fixture-vision']);
+      const list = async () => {
+        const response = await fetch(allowedOrigin + '/iris/api/actions/providers_list', { method: 'POST',
+          headers: { 'Content-Type': 'application/json' }, body: '{}' });
+        assert.equal(response.status, 200);
+        return (await response.json()).providers.find(value => value.id === provider.id).models[0].health.vision;
+      };
+      config.recordRateLimit({ providerId: provider.id, modelId: 'fixture-vision', capability: 'vision', retryAfterMs: 120000 });
+      const cooling = await list(); assert(cooling.retryAt); assert.equal(cooling.category, 'rate_limit');
+      const state = await (await fetch(allowedOrigin + '/iris/api/state')).json();
+      assert.equal(state.health.capabilities.vision.retryAt, cooling.retryAt);
+      config.recordProviderHealth(provider.id, 'fixture-vision', 'vision', {
+        ok: false, source: 'probe', category: 'quota', httpStatus: 403, note: 'Free quota exhausted.' });
+      config.resetCache();
+      const exhausted = await list(); assert.equal(exhausted.reason, 'free_quota'); assert.equal(exhausted.retryAt, undefined);
+      assert.deepEqual(config.pickAllFor('vision'), []);
+      config.setModelVerified(provider.id, 'fixture-vision', 'vision', { ok: true });
+      assert.equal((await list()).status, 'verified');
+      assert.equal(modelCalls, before, '这里只注入健康事实，不发起模型验证');
+    } finally {
+      config.clearAssignment('vision');
+      config.removeProvider(provider.id);
+      config.setFunctionPolicy('vision', 'auto', { hostVision: true });
+    }
   });
+  // P0.3：分别探测辅助模型与多目录工作区能力，已知 0.4.0+ 宿主缺失、异常或缺少方法必须显式失败。
+  let auxCap = null;
+  let hasAuxiliaryModel = false;
+  await check('DSH auxiliaryModel capability detection is fail-closed', async () => {
+    auxCap = await detectAuxiliaryModelCapability({
+      dshVersion: manifest.version,
+      compareVersions: comparePluginVersions,
+      resolveModule: (specifier) => requireDsh.resolve(specifier)
+    });
+    if (auxCap.skipped) {
+      report.auxiliaryModel = { verified: false, skipped: true, reason: auxCap.reason };
+      return;
+    }
+    await mount(auxCap.AuxiliaryModel, {
+      model: { provider: 'rc2-fixture', model: 'fixture-aux-fast' },
+      candidates: []
+    });
+    assert(ctx.get('auxiliaryModel'), 'real AuxiliaryModel service must be active after mount');
+    hasAuxiliaryModel = true;
+  });
+
+  if (hasAuxiliaryModel) {
+    await check('DSH 0.4 auxiliaryModel binds Iris slots, applies configure() precedence and enforces vision image gate', async () => {
+      const aux = ctx.get('auxiliaryModel');
+      const promptConfigStore = await irisImport('lib/prompt-optimizer-config.js');
+      assert(aux, 'real AuxiliaryModel service must be mounted');
+      const slotIds = aux.list().map(item => item.id).sort();
+      assert.deepEqual(slotIds, ['iris-prompt-optimize', 'iris-vision']);
+      const beforeDoctor = modelCalls;
+      const docResp = await fetch(allowedOrigin + '/iris/api/doctor');
+      assert.equal(docResp.status, 200);
+      const docBody = await docResp.json();
+      const auxDoc = docBody.checks.find(item => item.id === 'auxiliary-model');
+      assert.equal(auxDoc?.status, 'ok');
+      assert(auxDoc.summary.includes('iris-prompt-optimize') && auxDoc.summary.includes('iris-vision'));
+      assert.equal(modelCalls, beforeDoctor, 'Host Doctor must not invoke models');
+
+      // fixture-aux-fast exposes [minimal, off, high]; real DSH configure() selects lowest ('minimal'), proving configure() ran.
+      const optShared = await optimizePrompt(host(), { text: 'auxiliary shared prompt', target: 'general' });
+      assert.equal(optShared.route.source, 'host-auxiliary');
+      assert.equal(optShared.route.provider, 'rc2-fixture');
+      assert.equal(optShared.route.model, 'fixture-aux-fast');
+      assert.equal(optShared.route.reasoningPolicy, 'host-auxiliary');
+      assert.equal(optShared.route.reasoningEffort, 'minimal');
+      assert.equal(modelRequests.at(-1).model, 'fixture-aux-fast');
+      assert.equal(modelRequests.at(-1).reasoningEffort, 'minimal');
+
+      // Also verify WebServer routeCtx resolves the exact same auxiliary slot over real HTTP.
+      const httpOptResp = await fetch(allowedOrigin + '/iris/api/prompt-optimizer/optimize', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: 'http auxiliary prompt', target: 'general' })
+      });
+      assert.equal(httpOptResp.status, 200);
+      const httpOpt = await httpOptResp.json();
+      assert.equal(httpOpt.route.source, 'host-auxiliary');
+      assert.equal(httpOpt.route.model, 'fixture-aux-fast');
+      assert.equal(httpOpt.route.reasoningEffort, 'minimal');
+
+      // Verify prompt-optimizer.json fixed route always supersedes real AuxiliaryModel on DSH 0.4.
+      promptConfigStore.importPromptOptimizerConfig({
+        version: 1,
+        route: { mode: 'fixed', provider: 'rc2-fixture', model: 'fixture-vision' }
+      });
+      try {
+        const optFixed = await optimizePrompt(host(), { text: 'fixed supersedes auxiliary', target: 'general' });
+        assert.equal(optFixed.route.source, 'iris-fixed');
+        assert.equal(optFixed.route.model, 'fixture-vision');
+        assert.equal(modelRequests.at(-1).model, 'fixture-vision');
+      } finally { promptConfigStore.resetPromptOptimizerConfig(); }
+
+      const disposePref = aux.registerPreference('iris-prompt-optimize', () => ({
+        model: { provider: 'rc2-fixture', model: 'fixture-aux-custom' },
+        reasoningEffort: 'low'
+      }));
+      try {
+        const optCustom = await optimizePrompt(host(), { text: 'auxiliary custom prompt', target: 'general' });
+        assert.equal(optCustom.route.model, 'fixture-aux-custom');
+        assert.equal(optCustom.route.reasoningPolicy, 'host-auxiliary');
+        assert.equal(optCustom.route.reasoningEffort, 'low');
+        assert.equal(modelRequests.at(-1).model, 'fixture-aux-custom');
+        assert.equal(modelRequests.at(-1).reasoningEffort, 'low');
+      } finally { disposePref(); }
+
+      const disposeBadEffort = aux.registerPreference('iris-prompt-optimize', () => ({
+        model: { provider: 'rc2-fixture', model: 'fixture-aux-custom' },
+        reasoningEffort: 'unsupported-effort'
+      }));
+      try {
+        const beforeBad = modelCalls;
+        await assert.rejects(
+          optimizePrompt(host(), { text: 'bad effort must not dispatch', target: 'general' }),
+          error => error.code === 'IRIS_MODEL_UNSUPPORTED' && error.invocation === 'not_invoked'
+        );
+        assert.equal(modelCalls, beforeBad);
+      } finally { disposeBadEffort(); }
+
+      // iris-vision defaults to primary (fixture-vision), never text-only shared auxiliary model.
+      const visionDefault = await runVisionRequest(host(), { providers: hostProviders, question: 'aux default vision', image: visionInput });
+      assert.equal(visionDefault.model, 'fixture-vision');
+
+      // Explicit text-only vision override rejects before dispatch.
+      const disposeTextVision = aux.registerPreference('iris-vision', () => ({
+        model: { provider: 'rc2-fixture', model: 'fixture-text' }
+      }));
+      try {
+        const beforeTextVision = modelCalls;
+        await assert.rejects(
+          runVisionRequest(host(), { providers: hostProviders, question: 'text-only vision reject', image: visionInput }),
+          error => error.code === 'IRIS_MODEL_INCOMPATIBLE' && error.invocation === 'not_invoked'
+        );
+        assert.equal(modelCalls, beforeTextVision);
+      } finally { disposeTextVision(); }
+
+      // Explicit multimodal vision override routes cleanly.
+      const disposeAltVision = aux.registerPreference('iris-vision', () => ({
+        model: { provider: 'rc2-fixture', model: 'fixture-vision-alt' }
+      }));
+      try {
+        const visionAlt = await runVisionRequest(host(), { providers: hostProviders, question: 'alt vision override', image: visionInput });
+        assert.equal(visionAlt.model, 'fixture-vision-alt');
+        assert.equal(modelRequests.at(-1).model, 'fixture-vision-alt');
+      } finally { disposeAltVision(); }
+      report.auxiliaryModel = { verified: true, skipped: false, slots: slotIds, configureVerified: true };
+    });
+  }
+
+  let wsCap = null;
+  await check('DSH multi-directory workspace capability detection is fail-closed', async () => {
+    wsCap = await detectMultiDirectoryWorkspaceCapability({
+      dshVersion: manifest.version,
+      compareVersions: comparePluginVersions,
+      resolveModule: (specifier) => requireDsh.resolve(specifier)
+    });
+    if (wsCap.skipped) {
+      report.multiDirectoryWorkspace = { verified: false, skipped: true, reason: wsCap.reason };
+    }
+  });
+
+  if (wsCap?.available) {
+    await check('DSH 0.4 real WorkspaceRegistry + session-environment lifecycle, path contract and Core persistence isolation', async () => {
+      const { readCoreArtifactBytes } = await irisImport('lib/core-artifacts.js');
+      const { dshCoreDataRoot } = await irisImport('lib/dsh-core-adapter.js');
+      const {
+        sessionEnvMod, WorkspaceRegistry, Storage, jsonStorageMod, storageDomainMod,
+        jsonlPersistMod, PersistedSessionDataService, SessionStore, SessionProjectionRegistry,
+        LocalFileSystem, SandboxPolicyService
+      } = wsCap.services;
+
+      // 准备独立工作区目录与嵌套子文件，用于验证完整目录树与字节级零污染。
+      const wsRoot = path.join(work, 'real-workspaces');
+      fs.mkdirSync(path.join(wsRoot, 'ws-main', 'sub'), { recursive: true });
+      fs.mkdirSync(path.join(wsRoot, 'ws-other', 'sub'), { recursive: true });
+      fs.mkdirSync(path.join(wsRoot, 'ws-second', 'sub'), { recursive: true });
+      fs.mkdirSync(path.join(wsRoot, 'ws-second-extra'), { recursive: true });
+      const wsMain = fs.realpathSync(path.join(wsRoot, 'ws-main'));
+      const wsOther = fs.realpathSync(path.join(wsRoot, 'ws-other'));
+      const wsSecond = fs.realpathSync(path.join(wsRoot, 'ws-second'));
+      const wsSecondExtra = fs.realpathSync(path.join(wsRoot, 'ws-second-extra'));
+      const wsStoreRoot = path.join(wsRoot, 'dsh-storage');
+      const wsSessionRoot = path.join(wsRoot, 'dsh-sessions');
+      fs.mkdirSync(wsStoreRoot, { recursive: true });
+      fs.mkdirSync(wsSessionRoot, { recursive: true });
+
+      // 在 wsMain 与 wsOther 都放置同名 extra.png，证明相对路径被拒确实源于路径校验而非缺文件。
+      fs.writeFileSync(path.join(wsMain, 'extra.png'), source);
+      fs.writeFileSync(path.join(wsMain, 'sub', 'main-note.txt'), 'main workspace fixture\n');
+      fs.writeFileSync(path.join(wsOther, 'extra.png'), source);
+      fs.writeFileSync(path.join(wsOther, 'sub', 'other-note.txt'), 'other directory fixture\n');
+      fs.writeFileSync(path.join(wsSecond, 'sub', 'second-note.txt'), 'second workspace fixture\n');
+      fs.writeFileSync(path.join(wsSecondExtra, 'second-extra.png'), source);
+
+      const fpMainBefore = fingerprints(wsMain);
+      const fpOtherBefore = fingerprints(wsOther);
+      const fpSecondBefore = fingerprints(wsSecond);
+      const fpSecondExtraBefore = fingerprints(wsSecondExtra);
+
+      // 使用独立 Cordis Context 挂载真实 SessionStore + WorkspaceRegistry + session-environment，避免与 UI sessions 夹具冲突。
+      const wsCtx = new Context();
+      const wsMount = async (plugin, cfg) => {
+        const fiber = wsCtx.plugin(plugin, cfg);
+        await fiber;
+        return fiber;
+      };
+      try {
+        await wsMount(Storage, {});
+        await wsMount({ name: jsonStorageMod.name, inject: jsonStorageMod.inject, apply: jsonStorageMod.apply }, { root: wsStoreRoot });
+        await wsMount({ name: storageDomainMod.name, inject: storageDomainMod.inject, apply: storageDomainMod.apply }, { backend: 'json' });
+        await wsMount({ name: jsonlPersistMod.name, apply: jsonlPersistMod.apply }, { root: wsSessionRoot });
+        await wsMount(PersistedSessionDataService, {});
+        await wsMount(SessionStore, {});
+        await wsMount(SessionProjectionRegistry, {});
+        await wsMount(WorkspaceRegistry, {});
+        await wsMount(LocalFileSystem, { cwd: wsMain });
+        await wsMount(SandboxPolicyService, { mode: 'workspace-write', workspaceRoot: wsMain });
+        await wsMount(SystemPrompt, {});
+        await wsMount((scope) => {
+          scope.provide('agents', { get() { return undefined; }, register() { return () => {}; } });
+        });
+        await wsMount({ name: sessionEnvMod.name, inject: sessionEnvMod.inject, apply: sessionEnvMod.apply });
+
+        const wsReg = wsCtx.get('workspaceRegistry');
+        const wsSessions = wsCtx.get('sessions');
+        const wsSessionData = wsCtx.get('sessionData');
+        const wsSandbox = wsCtx.get('sandboxPolicy');
+        const wsSysPrompt = wsCtx.get('systemPrompt');
+        assert(wsReg && wsReg.environments && typeof wsReg.environments.setResources === 'function',
+          'real WorkspaceRegistry must expose environments.setResources');
+        assert(wsSessions && wsSessionData && wsSandbox && wsSysPrompt,
+          'real workspace/session-environment services must all be active');
+
+        const runPreStep = (agent, step, signal) =>
+          wsCtx.events.waterfall(wsCtx, 'agent/pre-step', { agent, step, signal }, async () => ({ kind: 'continue', messages: [] }));
+
+        // 1. 注册主目录 + 附加目录，附加活跃会话并执行首轮 pre-step，从活跃会话读回真实目录。
+        const p1 = await wsReg.create(wsMain, 'proj-1');
+        await wsReg.environments.setResources(p1.defaultEnvironmentId, [
+          { kind: 'dir', path: wsMain },
+          { kind: 'dir', path: wsOther }
+        ]);
+        const d1 = await wsSessionData.create(crypto.randomUUID(), { cwd: wsMain });
+        const s1 = wsSessions.prepare(d1, { mode: 'create' });
+        wsSessions.enter(s1);
+        wsSessions.announce(s1);
+        await p1.attachSession(s1.id);
+
+        const agent1 = { ctx: wsCtx, session: s1 };
+        const ac = new AbortController();
+        await wsCtx.parallel('agent/created', { agent: agent1, signal: ac.signal });
+        await runPreStep(agent1, 1, ac.signal);
+
+        assert.equal(wsReg.resolveBySession(s1.id)?.id, p1.id);
+        assert(s1.snapshotEvents().some(e => e.type === 'environment/change' && e.data?.id === p1.defaultEnvironmentId),
+          'live session log must record environment/change for workspace 1');
+        const policy1 = wsSandbox.resolve({ session: s1 });
+        assert.equal(policy1.workspaceRoot, wsMain);
+        assert.deepEqual(policy1.additionalWritableRoots, [wsOther]);
+        const prompt1 = await wsSysPrompt.assemble({ agent: agent1 });
+        const otherCtx1 = prompt1.contexts.find(c => c.name === 'session-environment:other-directories');
+        assert(otherCtx1 && otherCtx1.text.includes(wsOther), 'systemPrompt must advertise session other directories');
+
+        // 从活跃会话解析出的附加目录中读取路径并调用真实 Iris 工具。
+        const discoveredOtherDir = policy1.additionalWritableRoots[0];
+        const otherPng = path.join(discoveredOtherDir, 'extra.png');
+
+        // 1a. 相对路径拒绝，且明确校验失败原因为绝对路径校验（即使 wsMain 中确实存在同名 extra.png）。
+        const relRes = await execTool({
+          callId: crypto.randomUUID(),
+          name: 'iris_import_image',
+          arguments: { image_path: 'extra.png' },
+          agent: { ctx, session: s1 },
+          signal: ac.signal
+        });
+        assert.equal(relRes.isError, true, 'relative paths must be rejected');
+        const relErrorText = relRes.content.filter(b => b.type === 'text').map(b => b.text).join('\n');
+        assert(/绝对路径/.test(relErrorText), 'relative path rejection must report path validation, got: ' + relErrorText);
+
+        // 1b. 附加目录中的显式绝对路径导入：读回实际 Core 根字节，核验 Core 根位于临时 $DSH_HOME。
+        const absRes = await execTool({
+          callId: crypto.randomUUID(),
+          name: 'iris_import_image',
+          arguments: { image_path: otherPng },
+          agent: { ctx, session: s1 },
+          signal: ac.signal
+        });
+        assert.equal(absRes.isError, false, JSON.stringify(absRes));
+        const absText = absRes.content.find(block => block.type === 'text').text;
+        const importedId = /artifact_[a-f0-9]{24}/.exec(absText)?.[0];
+        assert(importedId, absText);
+        const coreRoot = fs.realpathSync(dshCoreDataRoot());
+        const dshHomeReal = fs.realpathSync(process.env.DSH_HOME);
+        assert(coreRoot.startsWith(dshHomeReal + path.sep), 'Core data root must live inside temporary DSH_HOME');
+        assert.deepEqual(readCoreArtifactBytes(coreRoot, importedId).bytes, source);
+
+        // 1c. 用附加目录绝对路径调用本地裁剪工具（零模型）与视觉工具，核验可读原字节且不向工作区写入任何文件。
+        const beforeCropCalls = modelCalls;
+        const cropOther = await execTool({
+          callId: crypto.randomUUID(),
+          name: 'iris_crop',
+          arguments: { image_path: otherPng, left: 0, top: 0, width: 4, height: 4 },
+          agent: { ctx, session: s1 },
+          signal: ac.signal
+        });
+        assert.equal(cropOther.isError, false, JSON.stringify(cropOther));
+        assert.equal(modelCalls, beforeCropCalls);
+        const croppedImg = cropOther.content.find(b => b.type === 'image');
+        assert(croppedImg, JSON.stringify(cropOther));
+        const croppedMeta = await sharp((await ctx.get('attachments').readImage(croppedImg.attachment)).data).metadata();
+        assert.equal(croppedMeta.width, 4);
+        assert.equal(croppedMeta.height, 4);
+
+        const beforeLookCalls = modelCalls;
+        const lookOther = await execTool({
+          callId: crypto.randomUUID(),
+          name: 'iris_look_at_image',
+          arguments: { image_path: otherPng, question: 'inspect other dir image' },
+          agent: { ctx, session: s1 },
+          signal: ac.signal
+        });
+        assert.equal(lookOther.isError, false, JSON.stringify(lookOther));
+        assert.equal(modelCalls, beforeLookCalls + 1);
+        const sentRef = modelRequests.at(-1).messages[0].content.find(b => b.type === 'image').attachment;
+        assert.deepEqual(Buffer.from((await ctx.get('attachments').readImage(sentRef)).data), source);
+
+        assert.deepEqual(fingerprints(wsMain), fpMainBefore, 'wsMain tree and file bytes must remain untouched');
+        assert.deepEqual(fingerprints(wsOther), fpOtherBefore, 'wsOther tree and file bytes must remain untouched');
+
+        // 2. 移除附加目录：验证 sandboxPolicy 与 systemPrompt 环境变化可观察，且显式绝对路径保持现有权限契约。
+        await wsReg.environments.setResources(p1.defaultEnvironmentId, [{ kind: 'dir', path: wsMain }]);
+        await runPreStep(agent1, 1, ac.signal);
+        const policyAfterRemove = wsSandbox.resolve({ session: s1 });
+        assert.equal(policyAfterRemove.workspaceRoot, wsMain);
+        assert.equal(policyAfterRemove.additionalWritableRoots, undefined, 'removed additional dir must leave sandboxPolicy');
+        const promptAfterRemove = await wsSysPrompt.assemble({ agent: agent1 });
+        const otherCtxAfterRemove = promptAfterRemove.contexts.find(c => c.name === 'session-environment:other-directories');
+        assert.equal(otherCtxAfterRemove?.text, '', 'removed additional dir must disappear from systemPrompt');
+
+        const afterRemoveImport = await execTool({
+          callId: crypto.randomUUID(),
+          name: 'iris_import_image',
+          arguments: { image_path: otherPng },
+          agent: { ctx, session: s1 },
+          signal: ac.signal
+        });
+        assert.equal(afterRemoveImport.isError, false, 'removing workspace membership must not add undocumented restriction on explicit absolute paths');
+        const afterRemoveId = /artifact_[a-f0-9]{24}/.exec(afterRemoveImport.content.find(b => b.type === 'text').text)?.[0];
+        assert(afterRemoveId);
+        assert.deepEqual(readCoreArtifactBytes(coreRoot, afterRemoveId).bytes, source);
+
+        // 3. 切换到第二个工作区：验证工作区解析、environment/change、sandboxPolicy 与 systemPrompt 切换均可观察。
+        const p2 = await wsReg.create(wsSecond, 'proj-2');
+        await wsReg.environments.setResources(p2.defaultEnvironmentId, [
+          { kind: 'dir', path: wsSecond },
+          { kind: 'dir', path: wsSecondExtra }
+        ]);
+        const d2 = await wsSessionData.create(crypto.randomUUID(), { cwd: wsSecond });
+        const s2 = wsSessions.prepare(d2, { mode: 'create' });
+        wsSessions.enter(s2);
+        wsSessions.announce(s2);
+        await p2.attachSession(s2.id);
+
+        const agent2 = { ctx: wsCtx, session: s2 };
+        await wsCtx.parallel('agent/created', { agent: agent2, signal: ac.signal });
+        await runPreStep(agent2, 1, ac.signal);
+
+        assert.equal(wsReg.resolveBySession(s2.id)?.id, p2.id);
+        assert(s2.snapshotEvents().some(e => e.type === 'environment/change' && e.data?.id === p2.defaultEnvironmentId));
+        const policy2 = wsSandbox.resolve({ session: s2 });
+        assert.equal(policy2.workspaceRoot, wsSecond);
+        assert.deepEqual(policy2.additionalWritableRoots, [wsSecondExtra]);
+        const prompt2 = await wsSysPrompt.assemble({ agent: agent2 });
+        const otherCtx2 = prompt2.contexts.find(c => c.name === 'session-environment:other-directories');
+        assert(otherCtx2 && otherCtx2.text.includes(wsSecondExtra) && !otherCtx2.text.includes(wsOther));
+
+        const ws2Import = await execTool({
+          callId: crypto.randomUUID(),
+          name: 'iris_import_image',
+          arguments: { image_path: path.join(policy2.additionalWritableRoots[0], 'second-extra.png') },
+          agent: { ctx, session: s2 },
+          signal: ac.signal
+        });
+        assert.equal(ws2Import.isError, false, JSON.stringify(ws2Import));
+        const ws2ArtifactId = /artifact_[a-f0-9]{24}/.exec(ws2Import.content.find(b => b.type === 'text').text)?.[0];
+        assert(ws2ArtifactId);
+        assert.deepEqual(readCoreArtifactBytes(coreRoot, ws2ArtifactId).bytes, source);
+
+        assert.deepEqual(fingerprints(wsMain), fpMainBefore);
+        assert.deepEqual(fingerprints(wsOther), fpOtherBefore);
+        assert.deepEqual(fingerprints(wsSecond), fpSecondBefore);
+        assert.deepEqual(fingerprints(wsSecondExtra), fpSecondExtraBefore);
+
+        report.multiDirectoryWorkspace = {
+          verified: true,
+          skipped: false,
+          realWorkspaceRegistry: true,
+          realSessionEnvironment: true,
+          environmentChangeObserved: true,
+          additionalDirRemovalObserved: true,
+          workspaceSwitchObserved: true,
+          relativePathRejectedByValidation: true,
+          explicitPathAfterRemovalContract: 'allowed-without-workspace-write',
+          coreDataInsideDshHome: true,
+          workspaceTreesUnchanged: true
+        };
+      } finally {
+        await wsCtx.fiber.dispose();
+      }
+    });
+  }
   let unloadedAssembly;
   await check('Iris unload removes tools, skills and routes from real services', async () => {
     assert.equal(hostRuntimeEvidence().server.loaded, true);
@@ -1056,6 +1462,7 @@ try {
       closedRejectsNewOperations: true, writerReleased: true };
     assert.equal(listTools().length, 0);
     assert.equal((await ctx.get('skills').list()).length, 0);
+    if (hasAuxiliaryModel) assert.equal(ctx.get('auxiliaryModel').list().length, 0);
     assert.equal((await fetch(allowedOrigin + '/iris/api/doctor')).status, 404);
   });
   await check('Iris reload owns a new runtime and old disposal cannot remove its registrations', async () => {
@@ -1068,6 +1475,7 @@ try {
     assert.equal(replacement.snapshot().state, 'open');
     assert.deepEqual(listTools().map(item => item.name).sort(), [...EXPECTED_IRIS_TOOLS].sort());
     assert.deepEqual((await ctx.get('skills').list()).map(item => item.name).sort(), [...EXPECTED_IRIS_SKILLS].sort());
+    if (hasAuxiliaryModel) assert.deepEqual(ctx.get('auxiliaryModel').list().map(item => item.id).sort(), ['iris-prompt-optimize', 'iris-vision']);
     assert.equal((await fetch(allowedOrigin + '/iris/api/doctor')).status, 200);
     assert.equal((await fetch(allowedOrigin + '/iris/api/core/snapshot')).status, 200);
     report.runtimeAssembly.reloadIsolated = true;
@@ -1081,6 +1489,8 @@ try {
   report.capabilities = {
     server: report.checks.every(item => item.status === 'pass') ? 'pass' : 'fail',
     routeAuth: report.routeAuth?.model || 'unknown',
+    auxiliaryModel: report.auxiliaryModel?.verified ? 'pass' : (report.auxiliaryModel?.skipped ? 'skipped' : 'fail'),
+    multiDirectoryWorkspace: report.multiDirectoryWorkspace?.verified ? 'pass' : (report.multiDirectoryWorkspace?.skipped ? 'skipped' : 'fail'),
     clientSlots: report.checks.some(item => item.name.includes('SlotRegistry') && item.status === 'pass') ? 'pass' : 'fail',
     browserInteraction: 'not-tested-react-mock'
   };

@@ -71,6 +71,26 @@ v1 配置兼容：增加 `targets["image-edit"]`，旧配置缺少此项时只�
 
 只组装仍为零模型调用。旧后端未声明编辑能力时保留原“智能优化”流程，不发送其不支持的新策略。会话/fixed 模型选择保持，不因为选择“画图”用途就进入生图模型池，也不硬编码供应商默认模型或失败后自动切换。
 
+### DSH 0.4.0+ 辅助模型槽位
+
+在提供 `@deepseek-ai/dsh-auxiliary-model`（`ctx.auxiliaryModel`）的 DSH `0.4.0-alpha.1` 及以上宿主中，Iris 会以零额外依赖方式自动绑定两项辅助任务槽位：
+
+- **`iris-prompt-optimize`**（`defaultModel: 'auxiliary'`、`defaultEffort: 'lowest'`）：用于 DSH `🫧` 泡泡提示词编辑与建议。
+- **`iris-vision`**（`defaultModel: 'primary'`、`defaultEffort: 'inherit'`）：用于宿主默认视觉路由（`host:current-vision` 与生图后自述），仍严格执行 `inputModalities.includes('image')` 硬门禁，拒绝未声明图片输入的纯文本模型。
+
+路由与推理等级区分以下两条独立优先级：
+
+- **模型选择优先级**：
+  1. 若 `prompt-optimizer.json` 显式设置了 `route.mode: "fixed"`，始终优先使用该固定配置，且不读取 DSH 辅助模型槽位、当前会话或宿主默认选择；
+  2. 否则在 DSH `0.4.0+` 上通过 `iris-prompt-optimize` 槽位解析：默认跟随 DSH「设置 → 模型 → 辅助模型」中的共享辅助模型，未命中时自动回落至当前对话模型或宿主默认模型；若槽位解析失败（不可用、发现失败或取消），直接报错并停止，不静默回退到其他路由，也不发出模型请求；
+  3. 在 DSH `0.1.2`–`0.3.0` 等不含 `auxiliaryModel` 服务的旧宿主上，沿用 **当前会话明确选择 → 宿主默认模型**。
+- **推理等级优先级**：
+  1. 若 `prompt-optimizer.json` 的 `generation.reasoningEffort` 设为非默认显式策略（`provider-default`、`inherit` 或具体档位名），优先按 Iris 显式策略执行；具体档位或 `inherit` 传入的档位不受所选模型支持时，在发请求前直接拒绝（零模型调用）；
+  2. 当 Iris 保持默认 `off-if-supported` 且命中 DSH 辅助槽位（`host-auxiliary`）时，调用 DSH 槽位返回的 `configure({}, modelInfo)` 决定并校验请求中的 `reasoningEffort`（`iris-prompt-optimize` 默认选择模型支持的最低思考档位；若任务偏好显式指定了不受模型支持的档位，`configure()` 拒绝并在发请求前中止，零模型调用）；
+  3. 非辅助路由保持原有 `off-if-supported` 行为。
+
+如需在 DSH profile 中为 Iris 单独覆盖某项任务模型或推理等级，可在 DSH 配置中添加可选偏好行（例如 `id: auxiliary-model-iris-prompt-optimize` 或 `id: auxiliary-model-iris-vision`，`name: '@deepseek-ai/dsh-auxiliary-model/slot'`）。Host Doctor 只检查宿主能力与槽位绑定状态，不触发辅助模型发现或任何推理请求。
+
 ## 使用
 
 在 DSH 输入框写入未发送的纯文本草稿，打开 🫧 并选择用途。0.2.2 提供五用途和一般功能新布局；旧 0.2.1 的四目标调用仍兼容。
@@ -135,7 +155,7 @@ v1 配置兼容：增加 `targets["image-edit"]`，旧配置缺少此项时只�
 
 这些是有限结构检查：原稿已有对应格式时不能自动辨别所有额外包装，也不能可靠判断普通正文中每个新增转义、标题、解释或含义变化。不会自动解包 JSON、删反斜杠或重试。结果仍需查看对照；rewrite 的输入和结果沿用首尾 trim，不承诺逐字保留首尾缩进。
 
-需要模型的操作，选择优先级保持 **fixed 配置 → 当前会话明确选择 → 宿主默认**。null/未提供会话路由才使用默认；提供但缺字段、包含无效 ID 或无效 reasoningEffort 时明确拒绝。fixed 优先，不读取被其覆盖的会话或默认选择，也不在固定模型失败后改用另一来源。只组装和本地单片段忠实结果不使用模型路由。
+需要模型的操作，模型选择优先级为 **fixed 配置 → DSH 0.4.0+ 辅助模型槽位（可用时） → 当前会话明确选择 → 宿主默认**。旧宿主（无 `auxiliaryModel`）直接按 **fixed 配置 → 当前会话明确选择 → 宿主默认** 执行。null/未提供会话路由才使用默认；提供但缺字段、包含无效 ID 或无效 reasoningEffort 时明确拒绝。fixed 优先，不读取被其覆盖的辅助槽位、会话或默认选择，也不在固定模型或辅助槽位解析失败后静默改用另一来源。只组装和本地单片段忠实结果不使用模型路由。
 
 调用前使用宿主精确模型元数据检查身份与文本输入能力。inputModalities 明确不包含 text 则拒绝；缺失字段或没有查询端口属于未知，不从模型名、用途或媒体池推断。查询端口存在但查询失败则返回准备阶段错误，停止生成，不能把失败当成未知继续请求。元数据查询和生成仍共用一次操作预算，只查询所选路线，没有额外生成探测。已声明接受文本输入不保证远端只输出文字，正文检查继续生效。
 

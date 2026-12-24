@@ -12,7 +12,7 @@ export default definePlugin({
     contractVersion: 0,
     id: 'example.starter-board',
     version: '0.1.0',
-    compatibility: { min: '0.3.0-alpha.1', maxExclusive: '0.4.0' },
+    compatibility: { min: '0.3.0-alpha.1', maxExclusive: '0.5.0' },
     contributions: {
       operations: contactSheet.manifest.contributions.operations,
       pages: [{ id: 'board', version: '0.1.0', title: '灵感对照板', entry: 'web/board.mjs', styles: ['web/board.css'] }],

@@ -29,7 +29,7 @@ export default definePlugin({
     contractVersion: 0,
     id: 'example.library',
     version: '1.0.0',
-    compatibility: { min: '0.3.0-alpha.1', maxExclusive: '0.4.0' },
+    compatibility: { min: '0.3.0-alpha.1', maxExclusive: '0.5.0' },
     contributions: {
       operations: [{
         id: 'count',
@@ -78,7 +78,9 @@ try {
 ```
 
 > [!IMPORTANT]
-> `compatibility` 使用 SemVer 闭开区间（`min <= coreVersion < maxExclusive`），不支持 npm 的 `^`/`~`/`||` 语法。涵盖 0.3 预发布与 `0.3.0` 正式版的插件请声明 `min: '0.3.0-alpha.1', maxExclusive: '0.4.0'`。
+> **区分运行时版本比较与 npm `peerDependencies` 解析**：
+> - **运行时 `compatibility`** 使用 SemVer 闭开区间（`min <= coreVersion < maxExclusive`），不支持 npm 的 `^`/`~`/`||` 语法。`0.4.x` 延续 `contractVersion: 0` 平滑兼容：声明 `maxExclusive: '0.4.0'` 的旧插件在运行时仍允许装载于 `0.4.0-alpha.*` 预发布期，但在 `0.4.0` 正式版将被 `IRIS_PLUGIN_INCOMPATIBLE` 拒绝；涵盖 `0.3.x` 与 `0.4.x` 的插件可声明 `min: '0.3.0-alpha.1', maxExclusive: '0.5.0'`（同一比较规则允许 `0.5.0-alpha.1`，拒绝 `0.5.0`）。
+> - **npm `peerDependencies`** 遵循 npm SemVer 范围规则：旧范围 `>=0.3.0-alpha.1 <0.4.0` 在 `npm install` 时不匹配 `0.4.0-alpha.*` 预发布版本；需要同时支持 `0.3.x`、`0.4.0-alpha.*` 与 `0.4.x` 安装的独立包可声明 `">=0.3.0-alpha.1 <0.4.0 || >=0.4.0-alpha.1 <0.5.0"`。第三方插件作者可按需保留原有声明，升级至 `0.4.0` 正式版前再显式扩宽窗口。
 
 ## Core 能力目录与授权
 

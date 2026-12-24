@@ -7,7 +7,7 @@
   "exports": { "types": "./index.d.mts", "default": "./index.mjs" },
   "files": ["index.mjs", "index.d.mts", "scripts", "README.md", "LICENSE"],
   "scripts": { "setup": "node scripts/setup.mjs", "test": "node scripts/smoke.mjs" },
-  "peerDependencies": { "@mokuyoaxis/dsh-iris": ">=0.3.0-alpha.1 <0.4.0" },
+  "peerDependencies": { "@mokuyoaxis/dsh-iris": ">=0.3.0-alpha.1 <0.4.0 || >=0.4.0-alpha.1 <0.5.0" },
   "engines": { "node": ">=22.1.0" },
   "license": "MIT"
 }
