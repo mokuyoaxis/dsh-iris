@@ -10,7 +10,7 @@
 
 ## 0.4 预发布视觉横幅（Optical Studio）
 
-- [浅色版](iris-0.4-alpha-banner.svg) / [深色版](iris-0.4-alpha-banner-dark.svg)：面向 `0.4.0-alpha` 预发布阶段（发行说明与发布展示）的 `1000×216` 宽幅光学取景框横幅，**暂不替代稳定版 README 主标志 `iris-wordmark*.svg`**。
+- [浅色版](iris-0.4-alpha-banner.svg) / [深色版](iris-0.4-alpha-banner-dark.svg)：面向 `0.4.0-alpha` 预发布阶段的 `1000×216` 宽幅光学取景框横幅，当前已用于中英文 README（推荐宽度 `760px`）与 `0.4.0-alpha.1` 预发布说明主横幅；0.3.x `iris-wordmark*.svg` 保留作为稳定版/紧凑场景资产。
 - 构成：左侧 38 面尺规作图多三角形拼接鸢尾花与光圈刻度、中段 6 通道棱镜光谱折射桥、右侧 3D 倒角像素立体 `IRIS` 字标（含双层投影）及右上角 `0.4 · ALPHA` 虚线胶囊；配色严格限定在工作台官方 6 色鸢尾光谱（`#45317D`、`#6F69B8`、`#BB78AD`、`#E59B76`、`#ED9C91`、`#F0D09C`）及其明暗变体，不含额外绿/蓝色。
 - 复现与后续阶段：由零外部依赖脚本 `scripts/gen-brand-0.4.mjs` 确定性生成（默认 `node scripts/gen-brand-0.4.mjs` 仅输出当前 `alpha` 横幅；后续进入 `beta` 与 `0.4.x` 正式版时可按 `--stage beta` / `--stage ga` 输出对应阶段横幅与三档体系）。
 

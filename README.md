@@ -4,9 +4,9 @@
 
 <h1 align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo/iris-wordmark-dark.svg">
-    <source media="(prefers-color-scheme: light)" srcset="docs/assets/logo/iris-wordmark.svg">
-    <img src="docs/assets/logo/iris-wordmark.svg" width="340" alt="Iris">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo/iris-0.4-alpha-banner-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/logo/iris-0.4-alpha-banner.svg">
+    <img src="docs/assets/logo/iris-0.4-alpha-banner.svg" width="760" alt="Iris 0.4.0-alpha">
   </picture>
 </h1>
 
@@ -24,7 +24,7 @@ Iris 将媒体模型服务、创作流程与产物管理统一到一个本地工
 围绕同一套 Core 引擎，Iris 提供四种使用方式：**独立 Web 工作台**、**通用 MCP 服务**、**Headless CLI** 以及 **DSH 原生插件**。供应商凭据、任务状态与作品均由 Core 统一托管，客户端按你授予的权限获取能力。
 
 > [!NOTE]
-> 本文面向稳定版 **Iris 0.3.10**（[发行说明](docs/releases/0.3.10.md) · [支持范围](docs/BETA_SCOPE.md) · [变更记录](CHANGELOG.md)）。若从旧版本升级，请先阅读[升级指南](docs/UPGRADING_0.3.md)。面向 DSH `0.4.0-alpha.1` 辅助模型与多目录工作区的实验性预发布候选见 [`0.4.0-alpha.1` 预发布说明](docs/releases/0.4.0-alpha.1.md)（npm `alpha` 渠道，不影响稳定版 `latest`）。发布前验证请直接使用源码或本地打包归档。
+> 本文面向稳定版 **Iris 0.3.10**（[发行说明](docs/releases/0.3.10.md) · [支持范围](docs/BETA_SCOPE.md) · [变更记录](CHANGELOG.md)）。若从旧版本升级，请先阅读[升级指南](docs/UPGRADING_0.3.md)。面向 DSH `0.4.0-alpha.1` 辅助模型与多目录工作区的实验性预发布见 [`0.4.0-alpha.1` 预发布说明](docs/releases/0.4.0-alpha.1.md)（可通过 npm `alpha` 渠道安装 `@mokuyoaxis/dsh-iris@alpha`，不影响稳定版 `latest`）。
 
 现已支持 **32 个经实测的准确 DSH 版本**（含 `0.3.0-rc.2`–`rc.5` 与 `0.4.0-alpha.1`），并补齐插件结果卡渲染器切换、严格 TypeScript 命令推导与安全 `400` 诊断。[查看插件契约](docs/PLUGINS.md)。
 

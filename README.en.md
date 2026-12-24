@@ -4,9 +4,9 @@
 
 <h1 align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo/iris-wordmark-dark.svg">
-    <source media="(prefers-color-scheme: light)" srcset="docs/assets/logo/iris-wordmark.svg">
-    <img src="docs/assets/logo/iris-wordmark.svg" width="340" alt="Iris">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo/iris-0.4-alpha-banner-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/logo/iris-0.4-alpha-banner.svg">
+    <img src="docs/assets/logo/iris-0.4-alpha-banner.svg" width="760" alt="Iris 0.4.0-alpha">
   </picture>
 </h1>
 
@@ -24,7 +24,7 @@ Iris brings media model providers, creative workflows, and generated outputs int
 Built on a shared Core engine, Iris offers four entry points: a **standalone Web workbench**, a **generic MCP server**, a **headless CLI**, and a **native DSH plugin**. Core manages credentials, tasks, and artifacts, while you decide exactly which capabilities each client can access.
 
 > [!NOTE]
-> This documentation covers the stable **Iris 0.3.10** release ([release notes](docs/releases/0.3.10.md) · [scope & compatibility](docs/BETA_SCOPE.md) · [changelog](CHANGELOG.md)). If you are upgrading from an older release, read the [upgrade guide](docs/UPGRADING_0.3.md) first. For the experimental prerelease targeting DSH `0.4.0-alpha.1` auxiliary models and multi-directory workspaces, see the [`0.4.0-alpha.1` prerelease notes](docs/releases/0.4.0-alpha.1.md) (npm `alpha` channel; stable `latest` stays on `0.3.10`). Before publication, run directly from source or a local package archive.
+> This documentation covers the stable **Iris 0.3.10** release ([release notes](docs/releases/0.3.10.md) · [scope & compatibility](docs/BETA_SCOPE.md) · [changelog](CHANGELOG.md)). If you are upgrading from an older release, read the [upgrade guide](docs/UPGRADING_0.3.md) first. For the experimental prerelease targeting DSH `0.4.0-alpha.1` auxiliary models and multi-directory workspaces, see the [`0.4.0-alpha.1` prerelease notes](docs/releases/0.4.0-alpha.1.md) (install via npm `@mokuyoaxis/dsh-iris@alpha`; stable `latest` stays on `0.3.10`).
 
 Now verified across **32 exact DSH versions** (including `0.3.0-rc.2`–`rc.5` and `0.4.0-alpha.1`), with plugin result-card renderers, command-typed `core.execute`, and safe synchronous `400` diagnostics. [See the plugin contract](docs/PLUGINS.md).
 
