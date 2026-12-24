@@ -4,7 +4,7 @@ Iris 的定位是本地优先、Agent 可控的多模态创作工作区：让用
 
 ## 当前状态
 
-**Iris 0.3.9** 支持在同一连接中返回作品库原卡片，窄屏优先显示模型名，CLI 按命令加载模块（发布说明见 [0.3.9 发行说明](releases/0.3.9.md)、[0.3.8 发行说明](releases/0.3.8.md)、[0.3.7 发行说明](releases/0.3.7.md)、[0.3.6 发行说明](releases/0.3.6.md)、[0.3.5 发行说明](releases/0.3.5.md)、[0.3.4 发行说明](releases/0.3.4.md)、[0.3.3 发行说明](releases/0.3.3.md)、[0.3.2 历史发行](releases/0.3.2.md)、[0.3.1 历史发行](releases/0.3.1.md) 与 [0.3.0 历史发行](releases/0.3.0.md)，范围定义见 [支持范围](BETA_SCOPE.md)，升级指引见 [升级指南](UPGRADING_0.3.md)，历史版本对照保留于 [0.2.7 发行说明](releases/0.2.7.md)）。它以单个 npm 包 `@mokuyoaxis/dsh-iris` 同时提供 **独立 Core Web 工作台**、**通用 MCP（stdio / Streamable HTTP）**、**Headless CLI** 与 **DSH 原生插件**：
+**Iris 0.3.10** 将经实测的 DSH 兼容范围扩充至 32 个准确版本（含 `0.3.0-rc.2`–`rc.5` 与 `0.4.0-alpha.1`），并补齐插件结果卡渲染器切换、命令级严格 TypeScript 推导与公开安全的同步 `400` 诊断（发布说明见 [0.3.10 发行说明](releases/0.3.10.md)、[0.3.9 发行说明](releases/0.3.9.md)、[0.3.8 发行说明](releases/0.3.8.md)、[0.3.7 发行说明](releases/0.3.7.md)、[0.3.6 发行说明](releases/0.3.6.md)、[0.3.5 发行说明](releases/0.3.5.md)、[0.3.4 发行说明](releases/0.3.4.md)、[0.3.3 发行说明](releases/0.3.3.md)、[0.3.2 历史发行](releases/0.3.2.md)、[0.3.1 历史发行](releases/0.3.1.md) 与 [0.3.0 历史发行](releases/0.3.0.md)，范围定义见 [支持范围](BETA_SCOPE.md)，升级指引见 [升级指南](UPGRADING_0.3.md)，历史版本对照保留于 [0.2.7 发行说明](releases/0.2.7.md)）。它以单个 npm 包 `@mokuyoaxis/dsh-iris` 同时提供 **独立 Core Web 工作台**、**通用 MCP（stdio / Streamable HTTP）**、**Headless CLI** 与 **DSH 原生插件**：
 
 - **全链路媒体与视觉能力**：覆盖图片生成、持久图片导入与 Artifact 改图（含模型级图片协议与 DashScope 原生 Qwen 改图）、ComfyUI 工作流与开放标量参数、视频（t2v/i2v/S2V 及工作台本地抽帧）、TTS 语音合成、音频转写、音乐生成，以及看图问答、长图 OCR（含已完成真机复测的保守跨块边界去重 `boundary-overlap/v0`）、目标定位（含工作台 EXIF 精确 SVG 叠框与零计费一键裁剪）与视频多模态摘要（含工作台抽帧创建）。
 - **模型池、凭据与网络/调度治理**：六类功能支持自动池、手动有序名单或停用（宿主默认视觉与新发现目录模型均需显式确认）；支持 DSH 连接引用与环境变量凭据引用（`apiKeyEnv`）、HTTP(S) 代理节点/有序出口池/供应商绑定、进程内网络 Doctor、有界并发调度及六色能力健康光谱。
@@ -39,7 +39,7 @@ Iris 的定位是本地优先、Agent 可控的多模态创作工作区：让用
 ## 兼容性与限制
 
 - **Node.js 与基础依赖**：Iris 0.3.x 要求 **Node.js ≥22.1.0**（0.2.x 历史版本最低为 22.0.0；DSH 宿主要求更高版本时以宿主为准）。图片处理依赖 `sharp`；视频文件抽帧依赖 `ffmpeg` 与 `ffprobe`（复用已有 Core 帧做摘要时无需这两个工具）；独立 CLI 与 MCP `html-render` HTML 截图需显式指定 Chromium 可执行文件。
-- **DSH 宿主兼容矩阵**见[已验证的 27 个准确版本](DSH_COMPATIBILITY.md)。0.3.7 新增 `0.3.0-alpha.1` 和 `0.3.0-rc.1`，`0.2.3-alpha.*` 留待完整宿主认证验收后再评估。
+- **DSH 宿主兼容矩阵**见[已验证的 32 个准确版本](DSH_COMPATIBILITY.md)。0.3.10 新增 `0.3.0-rc.2`–`rc.5` 与 `0.4.0-alpha.1`，`0.2.3-alpha.*` 与未逐版验收版本暂不纳入。
 - **已知范围限制**：
   - DSH 工作台与 Headless CLI 共用 Core 的可恢复隔离和恢复入口，legacy `outputs/` 的删除仍永久生效；操作时须区分作品来源（见 [CLI 管理](CLI_MANAGEMENT.md) 与 [工作台作品管理](WORKBENCH_ARTIFACTS.md)）；
   - 模型目录发现仅列出候选项，真实可用性需由用户确认用途并显式验证；

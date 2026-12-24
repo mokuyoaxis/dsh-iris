@@ -24,9 +24,9 @@ Iris brings media model providers, creative workflows, and generated outputs int
 Built on a shared Core engine, Iris offers four entry points: a **standalone Web workbench**, a **generic MCP server**, a **headless CLI**, and a **native DSH plugin**. Core manages credentials, tasks, and artifacts, while you decide exactly which capabilities each client can access.
 
 > [!NOTE]
-> This documentation covers **Iris 0.3.9** ([release notes](docs/releases/0.3.9.md) · [scope & compatibility](docs/BETA_SCOPE.md) · [changelog](CHANGELOG.md)). If you are upgrading from an older release, read the [upgrade guide](docs/UPGRADING_0.3.md) first. Before publication, run directly from source or a local package archive.
+> This documentation covers **Iris 0.3.10** ([release notes](docs/releases/0.3.10.md) · [scope & compatibility](docs/BETA_SCOPE.md) · [changelog](CHANGELOG.md)). If you are upgrading from an older release, read the [upgrade guide](docs/UPGRADING_0.3.md) first. Before publication, run directly from source or a local package archive.
 
-Open a run from the gallery and return to the same card without reloading earlier pages. On narrow screens, cards give the model name more room. [See the gallery guide](docs/LOCAL_WEB.md).
+Now verified across **32 exact DSH versions** (including `0.3.0-rc.2`–`rc.5` and `0.4.0-alpha.1`), with plugin result-card renderers, command-typed `core.execute`, and safe synchronous `400` diagnostics. [See the plugin contract](docs/PLUGINS.md).
 
 | What you want to do | Recommended entry | Availability |
 |---|---|---|
@@ -59,7 +59,7 @@ The Iris workbench pairs a clean light interface with subtle iris accents, light
 
 ### Current entry-point coverage
 
-| Capability | DSH / standalone CLI (0.3.9) | Core Web / MCP (0.3.9) |
+| Capability | DSH / standalone CLI (0.3.10) | Core Web / MCP (0.3.10) |
 |---|---|---|
 | Image generation, import, editing, and selection | Available | Available (text-to-image requires a generation-enabled root; Web selection and opt-in MCP `iris_core_select_run`) |
 | Speech synthesis and transcription | Available | Available in v3 / v4 / v5 roots |
@@ -78,7 +78,7 @@ The Iris workbench pairs a clean light interface with subtle iris accents, light
 Initialize a **new private directory** for a fresh 0.3 workbench (older 0.2.x workspaces are not migrated automatically; existing 0.3.0–0.3.2 roots work as-is—back up before writing new 0.3.3 recipes):
 
 ```bash
-npm install @mokuyoaxis/dsh-iris@0.3.9
+npm install @mokuyoaxis/dsh-iris@0.3.10
 
 IRIS_PREVIEW="$HOME/.iris/preview"
 mkdir -p "$IRIS_PREVIEW"
@@ -105,10 +105,10 @@ See the [Core quickstart](docs/CORE_QUICKSTART.md) and [Agent Core guide](docs/A
 
 ### DSH plugin
 
-Verify that `dsh --version` matches one of the **27 verified versions** (including `0.3.0-alpha.1` and `0.3.0-rc.1`) in the [compatibility matrix](docs/DSH_COMPATIBILITY.md), with Node.js ≥22.1.0 (the two new hosts require `^24.22.3 || >=26.13.1` and DSH `0.2.2-*` requires ≥24.9.0) and `pnpm` on your PATH:
+Verify that `dsh --version` matches one of the **32 verified versions** (including `0.3.0-alpha.1`, `0.3.0-rc.1`–`rc.5`, and `0.4.0-alpha.1`) in the [compatibility matrix](docs/DSH_COMPATIBILITY.md), with Node.js ≥22.1.0 (those newer hosts require `^24.22.3 || >=26.13.1` and DSH `0.2.2-*` requires ≥24.9.0) and `pnpm` on your PATH:
 
 ```bash
-dsh plugin --profile web add @mokuyoaxis/dsh-iris@0.3.9
+dsh plugin --profile web add @mokuyoaxis/dsh-iris@0.3.10
 dsh web
 ```
 
@@ -128,7 +128,7 @@ See the [user guide](user_guide.md) for full details, or hand the [Agent quickst
 Install directly in any project without DSH:
 
 ```bash
-npm install @mokuyoaxis/dsh-iris@0.3.9
+npm install @mokuyoaxis/dsh-iris@0.3.10
 npx dsh-iris --help
 ```
 
@@ -173,7 +173,7 @@ Captured from an Android browser connected to DSH running inside Termux/PRoot De
 | Workbench & access | [Login](docs/WORKBENCH_LOGIN.md) · [Core Web](docs/LOCAL_WEB.md) · [MCP](docs/MCP.md) · [Core Skills](docs/CORE_SKILLS.md) |
 | Models & workflows | [Providers, pools & spectrum](docs/PROVIDER_SETTINGS.md) · [Prompt optimizer](docs/PROMPT_OPTIMIZER.md) · [Images / ComfyUI](docs/IMAGE_GENERATION.md) · [Video flows](docs/VIDEO_FLOWS.md) · [Speech / transcription](docs/AUDIO_FLOWS.md) · [Music](docs/MUSIC.md) · [Vision & OCR](docs/VISION_FLOWS.md) · [Task semantics](docs/TASK_SEMANTICS.md) |
 | Extensions | [Plugin contract](docs/PLUGINS.md) · [Startup](docs/PLUGIN_STARTUP.md) · [Panel & themes](docs/PANEL_EXTENSIONS.md) · [Contact sheet](docs/CONTACT_SHEET.md) |
-| Releases & internals | [0.3.9 release notes](docs/releases/0.3.9.md) · [0.3.8 release notes](docs/releases/0.3.8.md) · [0.3.7 release notes](docs/releases/0.3.7.md) · [0.3.6 release notes](docs/releases/0.3.6.md) · [0.3.5 release notes](docs/releases/0.3.5.md) · [0.3.4 release notes](docs/releases/0.3.4.md) · [0.3.3 release notes](docs/releases/0.3.3.md) · [0.3.2 release notes](docs/releases/0.3.2.md) · [0.3.1 release notes](docs/releases/0.3.1.md) · [0.3.0 release notes](docs/releases/0.3.0.md) · [Upgrade guide](docs/UPGRADING_0.3.md) · [0.2.7 history](docs/releases/0.2.7.md) · [CHANGELOG](CHANGELOG.md) · [ROADMAP](docs/ROADMAP.md) · [Architecture](docs/ARCHITECTURE.md) |
+| Releases & internals | [0.3.10 release notes](docs/releases/0.3.10.md) · [0.3.9 release notes](docs/releases/0.3.9.md) · [0.3.8 release notes](docs/releases/0.3.8.md) · [0.3.7 release notes](docs/releases/0.3.7.md) · [0.3.6 release notes](docs/releases/0.3.6.md) · [0.3.5 release notes](docs/releases/0.3.5.md) · [0.3.4 release notes](docs/releases/0.3.4.md) · [0.3.3 release notes](docs/releases/0.3.3.md) · [0.3.2 release notes](docs/releases/0.3.2.md) · [0.3.1 release notes](docs/releases/0.3.1.md) · [0.3.0 release notes](docs/releases/0.3.0.md) · [Upgrade guide](docs/UPGRADING_0.3.md) · [0.2.7 history](docs/releases/0.2.7.md) · [CHANGELOG](CHANGELOG.md) · [ROADMAP](docs/ROADMAP.md) · [Architecture](docs/ARCHITECTURE.md) |
 
 The DSH package includes [`iris-use`](.dsh/skills/iris-use/SKILL.md), [`iris-compose-media`](.dsh/skills/iris-compose-media/SKILL.md), and [`iris-verify-ui`](.dsh/skills/iris-verify-ui/SKILL.md).
 

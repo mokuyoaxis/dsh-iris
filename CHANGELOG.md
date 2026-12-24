@@ -4,6 +4,15 @@
 
 ## [Unreleased]
 
+## [0.3.10] - 2026-12-24
+
+**Iris 0.3.10** 将经实测的 DSH 宿主兼容范围扩充至 32 个准确版本（含 `0.4.0-alpha.1`），并补齐插件渲染器、严格 TypeScript 类型与参数诊断体验。详见[发行说明](docs/releases/0.3.10.md)。
+
+- DSH 新增支持 `0.3.0-rc.2`、`0.3.0-rc.3`、`0.3.0-rc.4`、`0.3.0-rc.5` 与 `0.4.0-alpha.1`，共 [32 个准确版本](docs/DSH_COMPATIBILITY.md)；CI 宿主兼容矩阵同步升级覆盖 `0.2.2-rc.5`、`0.3.0-rc.1`、`0.3.0-rc.5` 与 `0.4.0-alpha.1`。
+- 工作台「本地工具 → 扩展业务」结果卡在保留默认预览的基础上，支持按产物 MIME 主动切换已启用的插件自定义渲染器，并在切回、重跑、切页或断连时自动中止 `signal` 与清理挂载资源。
+- `@mokuyoaxis/dsh-iris/plugins` 为全部 7 项 `PluginCoreCommand` 增加 `core.execute` 命令级入参与返回类型推导，并将 `'mux'` 补齐到 `PluginWebHost.sendToLocalTool`。
+- `POST /api/v0/plugin-operations` 参数 Schema 失败返回公开安全的字段路径与界限（不回显用户私有输入值），并对调用方有权读取的已声明来源作品在入队前同步校验媒体类别与大小上限（`400 IRIS_PLUGIN_INPUT_INVALID`），不向受限连接泄露未授权或不存在作品的元信息。
+
 ## [0.3.9] - 2026-12-20
 
 **Iris 0.3.9** 让你从流程详情返回作品库后继续浏览，并缩短部分 CLI 命令的启动时间。详见[发行说明](docs/releases/0.3.9.md)。
@@ -654,7 +663,8 @@ Iris 0.2.0 要求 Node.js ≥ 22.0.0，DSH 插件仅支持 `0.2.0-rc.2`；旧宿
 - 上传采用流式限额、临时 `.part` 文件和原子落盘，失败时会清理未完成文件。
 - 修改状态的路由拒绝明确的跨站请求，媒体文件继续使用随机能力令牌访问。
 
-[Unreleased]: https://github.com/mokuyoaxis/dsh-iris/compare/v0.3.9...HEAD
+[Unreleased]: https://github.com/mokuyoaxis/dsh-iris/compare/v0.3.10...HEAD
+[0.3.10]: https://github.com/mokuyoaxis/dsh-iris/compare/v0.3.9...v0.3.10
 [0.3.9]: https://github.com/mokuyoaxis/dsh-iris/compare/v0.3.8...v0.3.9
 [0.3.8]: https://github.com/mokuyoaxis/dsh-iris/compare/v0.3.7...v0.3.8
 [0.3.7]: https://github.com/mokuyoaxis/dsh-iris/compare/v0.3.6...v0.3.7
