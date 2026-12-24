@@ -542,12 +542,49 @@ export async function verifyV033Browser({ out, cdp, evaluate, click, wait, choos
       await new Promise(r => setTimeout(r, 40));
       const bSucceededAfter404 = calls.length === 2 && calls[1].operationId === 'example.pause.other' && calls[1].key !== calls[0].key;
       form3.disconnect();
+      // 5) Result-card renderer picker: defaults to built-in preview, mounts chosen renderer on demand, and cleans up on revert or deactivate!
+      const rendererEvents = [];
+      const jsonId = 'artifact_' + 'a'.repeat(24);
+      const rendererClient = {
+        get: async path => path.includes('catalog')
+          ? { contractVersion: 0, operations: [catalog.operations[0]] }
+          : path.endsWith('/json') ? new Blob([JSON.stringify({ format: 'probe-v1', ok: true })], { type: 'application/json' })
+            : { contractVersion: 0, artifacts: [] },
+        getArtifactMeta: async id => ({ artifactId: id, kind: 'plugin-json', mediaType: 'application/json', size: 32 }),
+        listArtifacts: async () => ({ contractVersion: 0, artifacts: [] }),
+        callPlugin: async () => ({ operation: { id: opId, operationId: 'example.pause.slow', state: 'succeeded', dependency: depA, result: { value: {}, artifactIds: [jsonId] } } })
+      };
+      const form4 = createPluginOpForm({
+        describe: e => String(e?.message || e),
+        renderersFor: mediaType => mediaType === 'application/json' ? [{ id: 'example.probe.json', title: 'Probe JSON' }] : [],
+        mountRenderer: (slot, rendererId, artifact) => {
+          rendererEvents.push('mount:' + rendererId + ':' + artifact.id);
+          const badge = document.createElement('p'); badge.textContent = 'CUSTOM:' + rendererId; slot.append(badge);
+          return () => { rendererEvents.push('stop:' + rendererId); slot.replaceChildren(); };
+        },
+        pollLimit: 2, pollIntervalMs: 10, firstPollMs: 10
+      });
+      form4.connect(rendererClient, { pluginExecution: true, pluginOperations: [depA], operations: [] });
+      await form4.activate();
+      document.querySelector('#tool-plugin-op-form').requestSubmit();
+      await new Promise(r => setTimeout(r, 60));
+      const picker = document.querySelector('#tool-plugin-op-artifacts [data-plugin-op-renderer="' + jsonId + '"]');
+      const slot = document.querySelector('#tool-plugin-op-artifacts [data-plugin-op-renderer-slot="' + jsonId + '"]');
+      const defaultBox = document.querySelector('#tool-plugin-op-artifacts .plugin-op-default-preview');
+      const rendererDefaultOk = Boolean(picker) && picker.value === '' && slot?.hidden === true && defaultBox?.hidden === false && rendererEvents.length === 0;
+      picker.value = 'example.probe.json';
+      picker.dispatchEvent(new Event('change', { bubbles: true }));
+      const rendererMountedOk = slot?.hidden === false && defaultBox?.hidden === true && slot.textContent.includes('CUSTOM:example.probe.json') && rendererEvents.at(-1) === 'mount:example.probe.json:' + jsonId;
+      form4.deactivate();
+      const rendererDeactivatedOk = picker.value === '' && slot?.hidden === true && defaultBox?.hidden === false && rendererEvents.at(-1) === 'stop:example.probe.json';
+      form4.disconnect();
       return unlockedBeforeSwitch && preservedAfterSwitch && recovered
         && Boolean(keyA) && bBlocked && noOverwrite && aReenabled && reusedKeyA
-        && blockedBefore404 && unlockedAfter404 && bSucceededAfter404;
+        && blockedBefore404 && unlockedAfter404 && bSucceededAfter404
+        && rendererDefaultOk && rendererMountedOk && rendererDeactivatedOk;
     })()`);
-    assert.equal(pollPauseOk, true, 'auto-poll pause must preserve lookup button across operation switch and recover original operation');
-    result.checks.push('auto-poll pause preserves lookup button across operation switch and recovers original key'); save();
+    assert.equal(pollPauseOk, true, 'auto-poll pause and result-card renderer picker lifecycle must pass');
+    result.checks.push('auto-poll pause preserves lookup button and result-card renderer picker defaults, mounts and cleans up cleanly'); save();
     result.status = 'passed'; save();
   } finally {
     await registry.dispose();

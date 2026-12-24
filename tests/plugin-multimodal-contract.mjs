@@ -175,7 +175,8 @@ try {
   assert.equal(legacyImg.value.mediaType, 'image/png');
   assert.equal(legacyImg.value.hasLegacyBase64, true);
   assert.equal(legacyImg.value.hasBytesBase64, false);
-  await assert.rejects(host.call('example.legacy.readimg', { sourceId: audioArt.id }), { code: 'IRIS_PLUGIN_INPUT_INVALID' });
+  await assert.rejects(host.call('example.legacy.readimg', { sourceId: audioArt.id }), error =>
+    error.code === 'IRIS_PLUGIN_INPUT_INVALID' && error.message.includes('image') && error.message.includes('audio/wav'));
 
   // 3. Multimodal plugin: reads audio & video + lineage, imports plugin-audio / plugin-text / plugin-json, rejects spoofed audio / bad json!
   const mmAudio = await host.call('example.mm.transform', { mediaId: audioArt.id, outKind: 'audio' });
@@ -226,6 +227,39 @@ try {
   const unscopedTerm = await waitOp(unscopedOp.operation.id);
   assert.equal(unscopedTerm.state, 'failed', 'durable plugin without artifactInputs must NOT query arbitrary artifact lineage');
   assert.equal(unscopedTerm.failureCode, 'permission_denied');
+
+  // Public-safe 400 diagnostics: schema field/bounds + declared source media mismatch (never echoing private user string values).
+  const legacyDep = registry.dependency('operations', 'example.legacy.readimg');
+  const badSchemaRes = await json('/api/v0/plugin-operations', {
+    operationId: 'example.legacy.readimg', dependency: legacyDep,
+    input: { sourceId: 'PRIVATE_SECRET_TOKEN_SHOULD_NOT_LEAK', unexpectedFlag: 1 }
+  }, { key: uuid() });
+  assert.equal(badSchemaRes.status, 400);
+  assert.equal(badSchemaRes.body.error.code, 'IRIS_PLUGIN_INPUT_INVALID');
+  assert.match(badSchemaRes.body.error.message, /unexpectedFlag|sourceId/);
+  assert(!badSchemaRes.body.error.message.includes('PRIVATE_SECRET_TOKEN_SHOULD_NOT_LEAK'), '400 schema diagnostic must never echo user values');
+
+  const missingFieldRes = await json('/api/v0/plugin-operations', {
+    operationId: 'example.legacy.readimg', dependency: legacyDep, input: {}
+  }, { key: uuid() });
+  assert.equal(missingFieldRes.status, 400);
+  assert.equal(missingFieldRes.body.error.code, 'IRIS_PLUGIN_INPUT_INVALID');
+  assert.match(missingFieldRes.body.error.message, /sourceId/);
+
+  const wrongMediaRes = await json('/api/v0/plugin-operations', {
+    operationId: 'example.legacy.readimg', dependency: legacyDep, input: { sourceId: audioArt.id }
+  }, { key: uuid() });
+  assert.equal(wrongMediaRes.status, 400, 'declared source media kind mismatch is rejected synchronously before queuing');
+  assert.equal(wrongMediaRes.body.error.code, 'IRIS_PLUGIN_INPUT_INVALID');
+  assert.match(wrongMediaRes.body.error.message, /sourceId/);
+  assert.match(wrongMediaRes.body.error.message, /image/);
+  assert.match(wrongMediaRes.body.error.message, /audio\/wav/);
+
+  const missingMediaRes = await json('/api/v0/plugin-operations', {
+    operationId: 'example.legacy.readimg', dependency: legacyDep, input: { sourceId: 'artifact_' + '0'.repeat(24) }
+  }, { key: uuid() });
+  assert.equal(missingMediaRes.status, 404, 'missing source artifact retains existing 404 behavior');
+  assert.equal(missingMediaRes.body.error.code, 'IRIS_API_NOT_FOUND');
 
   assert.equal((await ok('/api/v0/session')).outbox, true);
   assert((await ok('/api/v0/artifacts?kind=audio')).artifacts.some(a => a.artifactId === mmAudio.value.artifactId));

@@ -103,15 +103,17 @@ const selected = catalog.selectOperations(['example.library.count']);
 
 ## 业务操作
 
-- **有限 Core 命令**：`commands` 可从 `artifact.inspect`、`artifact.read`、`artifact.list`、`artifact.lineage`、`task.inspect`、`task.list` 及写者专用的 `artifact.import` 中按需声明；`reader` 模式禁止声明写命令。
+- **有限 Core 命令与严格类型推导**：`commands` 可从 `artifact.inspect`、`artifact.read`、`artifact.list`、`artifact.lineage`、`task.inspect`、`task.list` 及写者专用的 `artifact.import` 中按需声明；`reader` 模式禁止声明写命令。TypeScript 消费者调用 `core.execute(command, input)` 时按命令名自动校验入参并推导返回类型（无需手写 `as` 断言）。
 - **多模态来源输入与产出（0.3.3+）**：
   - `artifactInputs` 声明顶层字符串或字符串数组作品 ID 字段。未声明 `artifactInputTypes` 的旧插件保持默认仅限 ≤8 MiB 静态图片（零静默扩权）。
   - 新插件可通过可选的 `artifactInputTypes` 为每个输入字段声明允许的媒体类型（`image` / `audio` / `video` / `text` / `json`，由公开常量 `PLUGIN_MEDIA_KINDS` 导出），并通过可选的 `artifactOutputKinds` 声明预期的输出媒体类型（同 `PLUGIN_MEDIA_KINDS`，持久化入库时自动归类为 `plugin-image` / `plugin-audio` / `plugin-video` / `plugin-text` / `plugin-json`）。
   - 声明对应类型后，`artifact.read` 返回 `{ artifact, mediaType, bytesBase64, ...(imageBase64?) }`，有界读取上限按类型区分（图片 ≤20 MiB、音频 ≤20 MiB、视频 ≤32 MiB、文本/JSON ≤1 MiB；未声明 `artifactInputTypes` 的旧插件仍保持图片 ≤8 MiB）；`artifact.import` 严格接受 `{ image_bytes }` 或 `{ media_type, bytes }`（拒绝路径或额外字段），自动核验容器字节与 UTF-8/JSON 合法性，并由 Core 自动归类为 `plugin-*` 作品类型与写入 `derived-from` 血缘边。
   - `artifact.lineage` 为只读命令，返回单件作品的上下游派生与关联流程血缘。
-- **宿主托管自动表单（`ui` 提示）**：业务可声明可选 `ui: { category?, summary? }`。即使插件不编写任何前端页面代码，只要服务端在 `--plugin-config` 的 `operations` 中启用该业务，工作台「本地工具 → 扩展业务」也会基于其封闭 `inputSchema` 与 `artifactInputTypes` 自动渲染 CSP 安全的原生表单，支持多模态作品选择、UUID 幂等提交与产物预览/血缘查看。
+- **宿主托管自动表单（`ui` 提示）与结果卡渲染器**：业务可声明可选 `ui: { category?, summary? }`。即使插件不编写任何前端页面代码，只要服务端在 `--plugin-config` 的 `operations` 中启用该业务，工作台「本地工具 → 扩展业务」也会基于其封闭 `inputSchema` 与 `artifactInputTypes` 自动渲染 CSP 安全的原生表单，支持多模态作品选择、UUID 幂等提交与产物预览/血缘查看。若服务同时启用了匹配产物 MIME 类型的 `renderers`，结果卡会保留「默认预览」并提供「查看方式」下拉选择器，按用户主动选择挂载自定义渲染器。
 - **封闭 JSON Schema**：支持 `type`、`title`、`description`、`properties`、`required`、`additionalProperties`（必须为 `false`）、`items`、`anyOf`、`enum`、`const`、数字上下界 / `multipleOf`、字符串长度 / `pattern` 与数组长度；不支持 `$ref`、默认值与隐式类型转换。
-- **执行与持久差异**：`createCorePluginHost().call()` 为本地直接调用；而通过工作台或 CLI 开启 `allowedOperations` 后，调用进入单根持久 runner，记录 `plugin.execute` 与请求 UUID，支持中断查回（详见[多图对照板](CONTACT_SHEET.md)）。
+- **执行、同步校验与 202 异步失败查回**：`createCorePluginHost().call()` 为本地直接调用；而通过工作台或 CLI 开启 `allowedOperations` 后，调用进入单根持久 runner，记录 `plugin.execute` 与请求 UUID，支持中断查回（详见[多图对照板](CONTACT_SHEET.md)）：
+  - **同步 `400`（`IRIS_PLUGIN_INPUT_INVALID`）**：参数未通过 Schema 校验，或调用方有权读取的已声明来源作品不符合媒体类别/大小上限时，在入队前同步拒绝并返回可公开的字段名、Schema 界限及期望/实际媒体类别（不回显用户私有输入值，也不向受限连接泄露未授权或不存在作品的元信息）。
+  - **异步 `202` 与终态查回**：受理后返回 `202` 与 `operation.id`；调用方通过 `GET /api/v0/operations/:id` 或 `GET /api/v0/operations?key=<uuid>` 轮询至非 `queued`/`running` 终态。若终态为 `failed`，通过 `failureCode`（`dependency_unavailable` / `permission_denied` / `execution_failed`）判断公开原因；插件执行期抛出的底层异常与调用栈仅记录在本机服务端日志（`iris_local_api_error`），不透传给远端客户端。
 
 ## Provider 贡献
 
@@ -134,8 +136,9 @@ const selected = catalog.selectOperations(['example.library.count']);
 
 ## Web 贡献和生命周期
 
-- **声明与资源固定**：`pages` / `settings` 声明 `{id, version, title, entry, styles?}`，`renderers` 另声明精确 `mediaTypes` 数组。入口须为插件目录内的本地 JS/MJS（样式为 CSS，单文件 ≤8 MiB，插件合计 ≤16 MiB），激活前即由加载器固定字节并打包隔离。
-- **浏览器上下文 `mount(context)`**：模块导出 `mount(context)` 并可返回清理函数（或 Promise）。`context` 提供 `container`（Shadow DOM 隔离样式）、`signal`、`dependency`、`session`（含 `audio`/`music`/`video`/`vision`/`inbox`/`outbox`/`htmlRender` 能力标志）、`theme`、宿主导航 `host`（`openRun` / `openArtifactLineage` / `sendToStudio` / `sendToLocalTool`，仅导航或填充草稿，绝不代为提交）与受控 `api`（含 `runs`/`run`/`runLineage`/`artifacts`/`artifactMeta`/`artifactLineage`/`models`/`audioModels`/`musicModels`/`videoModels`/`visionModels`/`artifact`，开启供应商管理时的设置模块额外拥有 `api.providers`，开启业务执行时额外拥有 `api.pluginOperations`）；渲染器另附 `artifact` 对象。
+- **声明与资源固定**：`pages` / `settings` 声明 `{id, version, title, entry, styles?}`，`renderers` 另声明精确 `mediaTypes` 数组。入口须为插件目录内的本地 JS/MJS（样式为 CSS，单文件 ≤8 MiB，插件合计 ≤16 MiB），激活前即由加载器固定字节并打包隔离。工作台在流程详情与「本地工具 → 扩展业务」结果卡均默认使用内置预览，仅在用户主动切换「查看方式」时挂载匹配的自定义渲染器。
+- **按内容识别（推荐用于 `application/json` 等通用 MIME）**：因渲染器按精确 MIME 匹配，对 `application/json` 或 `text/plain` 渲染器建议先校验显式格式标记（例如 `data?.format === 'palette-v1'`），遇到非本插件产物时展示可读提示而不强行渲染或报错。
+- **浏览器上下文 `mount(context)`**：模块导出 `mount(context)` 并可返回清理函数（或 Promise）。`context` 提供 `container`（Shadow DOM 隔离样式）、`signal`、`dependency`、`session`（含 `audio`/`music`/`video`/`vision`/`inbox`/`outbox`/`htmlRender` 能力标志）、`theme`、宿主导航 `host`（`openRun` / `openArtifactLineage` / `sendToStudio` / `sendToLocalTool` 含 `crop`/`diff`/`html`/`mux`/`plugins`，仅导航或填充草稿，绝不代为提交）与受控 `api`（含 `runs`/`run`/`runLineage`/`artifacts`/`artifactMeta`/`artifactLineage`/`models`/`audioModels`/`musicModels`/`videoModels`/`visionModels`/`artifact`，开启供应商管理时的设置模块额外拥有 `api.providers`，开启业务执行时额外拥有 `api.pluginOperations`）；渲染器另附 `artifact` 对象。
 - **卸载清理**：切换页面、折叠组件或退出登录时，宿主会触发 `signal` 中止并执行清理函数；插件需自行释放 Blob URL、事件监听与定时器。
 
 通过公开 SDK 装配带有 Web 贡献的独立工作台：

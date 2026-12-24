@@ -17,8 +17,23 @@ const plugin = definePlugin({
   } },
   activate({ onDispose, plugin: identity }) {
     onDispose(async () => { void identity.version; });
-    return { operations: { list: async (_input, { core, dependency, signal }) => {
-      signal.throwIfAborted(); await core.execute('artifact.list', {});
+    return { operations: { list: async (input, { core, dependency, signal }) => {
+      signal.throwIfAborted();
+      const listed = await core.execute('artifact.list', { limit: 10 });
+      const total: number = listed.total;
+      const id = typeof input.audioId === 'string' ? input.audioId : listed.artifacts[0]?.id ?? 'artifact_0123456789abcdef01234567';
+      const inspected = await core.execute('artifact.inspect', { artifact_id: id });
+      const read = await core.execute('artifact.read', { artifact_id: inspected.artifact.id });
+      const lineage = await core.execute('artifact.lineage', { artifact_id: id });
+      const tasks = await core.execute('task.list', { limit: 5 });
+      const imported = await core.execute('artifact.import', { media_type: 'application/json', bytes: new Uint8Array([123, 125]) });
+      const totalParents: number = lineage.totalParents;
+      const importedId: string = imported.artifact.id;
+      const maybeB64: string | undefined = read.bytesBase64 ?? read.imageBase64;
+      const taskCount: number = tasks.total;
+      void total; void totalParents; void importedId; void maybeB64; void taskCount;
+      // @ts-expect-error artifact.read requires artifact_id: string.
+      await core.execute('artifact.read', { id });
       return { version: dependency.pluginVersion };
     } } };
   }
@@ -76,6 +91,7 @@ export const settings: PluginSettingsModule<HTMLElement> = { async mount({ conta
     host.openArtifactLineage('artifact_0123456789abcdef01234567');
     host.sendToStudio({ mode: 'video-i2v', artifactId: 'artifact_0123456789abcdef01234567' });
     host.sendToLocalTool('plugins');
+    host.sendToLocalTool('mux');
     host.sendToLocalTool('crop', { artifactId: 'artifact_0123456789abcdef01234567' });
   }
   if (api.providers) await api.providers.read();

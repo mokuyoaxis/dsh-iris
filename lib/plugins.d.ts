@@ -85,10 +85,126 @@ export interface PluginManifest {
     readonly settings?: readonly SettingsContribution[];
   };
 }
+export interface PluginCoreArtifactRecord {
+  readonly schemaVersion: 0;
+  readonly id: string;
+  readonly kind: string;
+  readonly mediaType: string;
+  readonly size: number;
+  readonly createdAt: string;
+  readonly digest: { readonly algorithm: 'sha256'; readonly value: string };
+  readonly relations: readonly { readonly type: string; readonly artifactId: string }[];
+  readonly metadata: Readonly<Record<string, JsonValue>>;
+}
+export interface PluginCoreArtifactSummary {
+  readonly artifactId: string;
+  readonly kind: string;
+  readonly mediaType: string;
+  readonly size: number;
+  readonly createdAt: string;
+  readonly width?: number;
+  readonly height?: number;
+}
+export interface PluginCoreArtifactLineageItem extends PluginCoreArtifactSummary {
+  readonly relation: string;
+}
+export interface PluginCoreArtifactInspectResult {
+  readonly contractVersion: 0;
+  readonly command: 'artifact.inspect';
+  readonly artifact: PluginCoreArtifactRecord;
+}
+export interface PluginCoreArtifactListResult {
+  readonly contractVersion: 0;
+  readonly command: 'artifact.list';
+  readonly schemaVersion: 0;
+  readonly revision: number;
+  readonly total: number;
+  readonly offset: number;
+  readonly limit: number;
+  readonly artifacts: readonly PluginCoreArtifactRecord[];
+}
+export interface PluginCoreArtifactReadResult {
+  readonly contractVersion: 0;
+  readonly artifact: PluginCoreArtifactRecord;
+  /** Present when the operation declares explicit artifactInputTypes. */
+  readonly mediaType?: string;
+  /** Base64-encoded artifact bytes; present when the operation declares explicit artifactInputTypes. */
+  readonly bytesBase64?: string;
+  /** Legacy Base64 field retained for image artifacts. */
+  readonly imageBase64?: string;
+}
+export interface PluginCoreArtifactLineageResult {
+  readonly contractVersion: 0;
+  readonly artifact: PluginCoreArtifactSummary;
+  readonly parents: readonly PluginCoreArtifactLineageItem[];
+  readonly totalParents: number;
+  readonly missingParents: number;
+  readonly children: readonly PluginCoreArtifactLineageItem[];
+  readonly totalChildren: number;
+  readonly runs: readonly JsonValue[];
+  readonly totalRuns: number;
+}
+export interface PluginCoreArtifactImportResult {
+  readonly contractVersion: 0;
+  readonly artifact: PluginCoreArtifactRecord;
+}
+export interface PluginCoreTaskRecord {
+  readonly schemaVersion: 0;
+  readonly semanticsVersion: 2 | 3;
+  readonly id: string;
+  readonly capability: 'image' | 'video' | 'tts' | 'music' | 'transcribe' | 'vision';
+  readonly status: string;
+  readonly phase?: string;
+  readonly acceptance?: string;
+  readonly outcome?: string;
+  readonly deliveryState?: string;
+  readonly providerId?: string;
+  readonly modelRef?: string;
+  readonly revision: number;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+  readonly artifactIds: readonly string[];
+  readonly [key: string]: JsonValue | undefined;
+}
+export interface PluginCoreTaskInspectResult {
+  readonly contractVersion: 0;
+  readonly command: 'task.inspect';
+  readonly task: PluginCoreTaskRecord;
+}
+export interface PluginCoreTaskListResult {
+  readonly contractVersion: 0;
+  readonly command: 'task.list';
+  readonly schemaVersion: 0;
+  readonly total: number;
+  readonly offset: number;
+  readonly limit: number;
+  readonly dropped: number;
+  readonly tasks: readonly PluginCoreTaskRecord[];
+}
+export interface PluginCoreCommandInputMap {
+  readonly 'artifact.inspect': { readonly artifact_id: string };
+  readonly 'artifact.read': { readonly artifact_id: string };
+  readonly 'artifact.list': { readonly offset?: number; readonly limit?: number; readonly kind?: string; readonly media_type?: string; readonly task_id?: string };
+  readonly 'artifact.lineage': { readonly artifact_id: string };
+  readonly 'task.inspect': { readonly task_id: string };
+  readonly 'task.list': { readonly offset?: number; readonly limit?: number; readonly status?: string; readonly capability?: string; readonly provider_id?: string; readonly model_ref?: string; readonly outcome?: string; readonly delivery_state?: string };
+  readonly 'artifact.import': { readonly image_bytes: Uint8Array } | { readonly media_type: string; readonly bytes: Uint8Array };
+}
+export interface PluginCoreCommandResultMap {
+  readonly 'artifact.inspect': PluginCoreArtifactInspectResult;
+  readonly 'artifact.read': PluginCoreArtifactReadResult;
+  readonly 'artifact.list': PluginCoreArtifactListResult;
+  readonly 'artifact.lineage': PluginCoreArtifactLineageResult;
+  readonly 'task.inspect': PluginCoreTaskInspectResult;
+  readonly 'task.list': PluginCoreTaskListResult;
+  readonly 'artifact.import': PluginCoreArtifactImportResult;
+}
 export interface PluginOperationContext {
   readonly signal: AbortSignal;
   readonly dependency: PluginDependency;
-  readonly core: { execute(command: PluginCoreCommand, input: Record<string, unknown>): Promise<unknown> };
+  readonly core: {
+    execute<K extends PluginCoreCommand>(command: K, input: PluginCoreCommandInputMap[K]): Promise<PluginCoreCommandResultMap[K]>;
+  };
 }
 export type PluginOperation = (input: Readonly<Record<string, JsonValue>>, context: PluginOperationContext) => JsonValue | Promise<JsonValue>;
 export interface ProviderAdapterInput {
@@ -345,7 +461,7 @@ export interface PluginWebHost {
     readonly prompt?: string;
     readonly label?: string;
   }): void;
-  sendToLocalTool(tool: 'crop' | 'diff' | 'html' | 'plugins', options?: { readonly artifactId?: string; readonly secondArtifactId?: string }): void;
+  sendToLocalTool(tool: 'crop' | 'diff' | 'html' | 'mux' | 'plugins', options?: { readonly artifactId?: string; readonly secondArtifactId?: string }): void;
 }
 /** Same-origin trusted modules; Shadow DOM is a style boundary, not a security sandbox. */
 export interface PluginWebContext<Container = unknown> {
