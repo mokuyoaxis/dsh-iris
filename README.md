@@ -24,7 +24,7 @@ Iris 将媒体模型服务、创作流程与产物管理统一到一个本地工
 围绕同一套 Core 引擎，Iris 提供四种使用方式：**独立 Web 工作台**、**通用 MCP 服务**、**Headless CLI** 以及 **DSH 原生插件**。供应商凭据、任务状态与作品均由 Core 统一托管，客户端按你授予的权限获取能力。
 
 > [!NOTE]
-> 本文面向 **Iris 0.3.10**（[发行说明](docs/releases/0.3.10.md) · [支持范围](docs/BETA_SCOPE.md) · [变更记录](CHANGELOG.md)）。若从旧版本升级，请先阅读[升级指南](docs/UPGRADING_0.3.md)。发布前验证请直接使用源码或本地打包归档。
+> 本文面向稳定版 **Iris 0.3.10**（[发行说明](docs/releases/0.3.10.md) · [支持范围](docs/BETA_SCOPE.md) · [变更记录](CHANGELOG.md)）。若从旧版本升级，请先阅读[升级指南](docs/UPGRADING_0.3.md)。面向 DSH `0.4.0-alpha.1` 辅助模型与多目录工作区的实验性预发布候选见 [`0.4.0-alpha.1` 预发布说明](docs/releases/0.4.0-alpha.1.md)（npm `alpha` 渠道，不影响稳定版 `latest`）。发布前验证请直接使用源码或本地打包归档。
 
 现已支持 **32 个经实测的准确 DSH 版本**（含 `0.3.0-rc.2`–`rc.5` 与 `0.4.0-alpha.1`），并补齐插件结果卡渲染器切换、严格 TypeScript 命令推导与安全 `400` 诊断。[查看插件契约](docs/PLUGINS.md)。
 
@@ -173,7 +173,7 @@ npx dsh-iris --help
 | 工作台与接入 | [工作台登录](docs/WORKBENCH_LOGIN.md) · [Core Web 参考](docs/LOCAL_WEB.md) · [MCP 指南](docs/MCP.md) · [Core Skills](docs/CORE_SKILLS.md) |
 | 模型与业务流程 | [模型服务与健康光谱](docs/PROVIDER_SETTINGS.md) · [提示词优化](docs/PROMPT_OPTIMIZER.md) · [图片与 ComfyUI](docs/IMAGE_GENERATION.md) · [视频流程](docs/VIDEO_FLOWS.md) · [语音与转写](docs/AUDIO_FLOWS.md) · [音乐生成](docs/MUSIC.md) · [视觉与 OCR](docs/VISION_FLOWS.md) · [任务语义](docs/TASK_SEMANTICS.md) |
 | 插件与扩展 | [插件契约](docs/PLUGINS.md) · [启动选择](docs/PLUGIN_STARTUP.md) · [Panel 与外观](docs/PANEL_EXTENSIONS.md) · [多图对照板](docs/CONTACT_SHEET.md) |
-| 版本与架构 | [0.3.10 发行说明](docs/releases/0.3.10.md) · [0.3.9 发行说明](docs/releases/0.3.9.md) · [0.3.8 发行说明](docs/releases/0.3.8.md) · [0.3.7 发行说明](docs/releases/0.3.7.md) · [0.3.6 发行说明](docs/releases/0.3.6.md) · [0.3.5 发行说明](docs/releases/0.3.5.md) · [0.3.4 发行说明](docs/releases/0.3.4.md) · [0.3.3 发行说明](docs/releases/0.3.3.md) · [0.3.2 发行说明](docs/releases/0.3.2.md) · [0.3.1 发行说明](docs/releases/0.3.1.md) · [0.3.0 发行说明](docs/releases/0.3.0.md) · [升级指南](docs/UPGRADING_0.3.md) · [0.2.7 历史发行](docs/releases/0.2.7.md) · [CHANGELOG](CHANGELOG.md) · [ROADMAP](docs/ROADMAP.md) · [架构设计](docs/ARCHITECTURE.md) |
+| 版本与架构 | [0.4.0-alpha.1 预发布说明](docs/releases/0.4.0-alpha.1.md) · [0.3.10 发行说明](docs/releases/0.3.10.md) · [0.3.9 发行说明](docs/releases/0.3.9.md) · [0.3.8 发行说明](docs/releases/0.3.8.md) · [0.3.7 发行说明](docs/releases/0.3.7.md) · [0.3.6 发行说明](docs/releases/0.3.6.md) · [0.3.5 发行说明](docs/releases/0.3.5.md) · [0.3.4 发行说明](docs/releases/0.3.4.md) · [0.3.3 发行说明](docs/releases/0.3.3.md) · [0.3.2 发行说明](docs/releases/0.3.2.md) · [0.3.1 发行说明](docs/releases/0.3.1.md) · [0.3.0 发行说明](docs/releases/0.3.0.md) · [升级指南](docs/UPGRADING_0.3.md) · [0.2.7 历史发行](docs/releases/0.2.7.md) · [CHANGELOG](CHANGELOG.md) · [ROADMAP](docs/ROADMAP.md) · [架构设计](docs/ARCHITECTURE.md) |
 
 DSH 随包附带 [`iris-use`](.dsh/skills/iris-use/SKILL.md)、[`iris-compose-media`](.dsh/skills/iris-compose-media/SKILL.md) 与 [`iris-verify-ui`](.dsh/skills/iris-verify-ui/SKILL.md) 三项 Skill。
 

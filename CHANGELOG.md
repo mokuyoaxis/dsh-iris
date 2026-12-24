@@ -4,6 +4,14 @@
 
 ## [Unreleased]
 
+## [0.4.0-alpha.1] - 2026-12-24
+
+**Iris 0.4.0-alpha.1**（npm `alpha` 预发布，稳定版 `latest` 保持 `0.3.10`）在零新增生产依赖、零磁盘格式变更的前提下，接入 DSH `0.4.0-alpha.1` 的按任务辅助模型与多目录工作区隔离验证，并延续 `contractVersion: 0` 插件兼容窗口。详见[预发布说明](docs/releases/0.4.0-alpha.1.md)。
+
+- 接入 DSH `0.4.0+` 按任务辅助模型（`lib/dsh-auxiliary-slots.js`、`lib/dsh-host-adapter.js`、`lib/prompt-optimizer.js`、`lib/dsh-vision-model-adapter.js`、`lib/doctor.js`）：零额外依赖自动绑定 `iris-prompt-optimize`（默认 `auxiliary` / `lowest`）与 `iris-vision`（默认 `primary` / `inherit`）；明确模型选择（`fixed` > 辅助槽位 > 当前会话 > 宿主默认）与推理等级（Iris 显式策略 > 默认下调用宿主 `configure()`）两条优先级，保留视觉 `inputModalities.includes('image')` 硬门禁与失败/取消零模型调用边界；Host Doctor 新增零调用只读 `auxiliary-model` 检查项。
+- 完成 DSH `0.4.0+` 多目录工作区隔离与真实服务验收（`scripts/verify-dsh-host.mjs`、`scripts/dsh-host-capabilities.mjs`、`.dsh/skills/iris-use/SKILL.md`、`.dsh/skills/iris-compose-media/SKILL.md`）：保持 Core 数据根与配置严格位于 `$DSH_HOME` 且对工作区主目录及 `otherDirectories` 零写入；在真实 `WorkspaceRegistry` + `session-environment` + `SandboxPolicyService` + `SystemPrompt` 上验证附加目录移除、工作区切换、相对路径校验拒绝与显式绝对路径契约，并将辅助模型与工作区能力探测拆分且改为 fail-closed。
+- 延续插件契约 `contractVersion: 0`（`plugins/contact-sheet`、`templates/plugin-starter`、`templates/provider-starter`、`docs/PLUGINS.md`、`tests/plugin-compat-window.mjs`）：将内置对照板与模板上界扩宽至 `maxExclusive: '0.5.0'` 与 `peerDependencies` `>=0.3.0-alpha.1 <0.4.0 || >=0.4.0-alpha.1 <0.5.0`，明确区分运行时 SemVer 区间与 npm `peerDependencies` 解析，并补充离线 `.tgz` peer 解析与模拟 `0.4.0` 正式版加载/拒绝回归。
+
 ## [0.3.10] - 2026-12-24
 
 **Iris 0.3.10** 将经实测的 DSH 宿主兼容范围扩充至 32 个准确版本（含 `0.4.0-alpha.1`），并补齐插件渲染器、严格 TypeScript 类型与参数诊断体验。详见[发行说明](docs/releases/0.3.10.md)。
@@ -663,7 +671,8 @@ Iris 0.2.0 要求 Node.js ≥ 22.0.0，DSH 插件仅支持 `0.2.0-rc.2`；旧宿
 - 上传采用流式限额、临时 `.part` 文件和原子落盘，失败时会清理未完成文件。
 - 修改状态的路由拒绝明确的跨站请求，媒体文件继续使用随机能力令牌访问。
 
-[Unreleased]: https://github.com/mokuyoaxis/dsh-iris/compare/v0.3.10...HEAD
+[Unreleased]: https://github.com/mokuyoaxis/dsh-iris/compare/v0.4.0-alpha.1...HEAD
+[0.4.0-alpha.1]: https://github.com/mokuyoaxis/dsh-iris/compare/v0.3.10...v0.4.0-alpha.1
 [0.3.10]: https://github.com/mokuyoaxis/dsh-iris/compare/v0.3.9...v0.3.10
 [0.3.9]: https://github.com/mokuyoaxis/dsh-iris/compare/v0.3.8...v0.3.9
 [0.3.8]: https://github.com/mokuyoaxis/dsh-iris/compare/v0.3.7...v0.3.8
