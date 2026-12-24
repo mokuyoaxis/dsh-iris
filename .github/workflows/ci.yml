@@ -87,7 +87,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        dsh_version: ["0.2.2-rc.5", "0.3.0-alpha.1", "0.3.0-rc.1"]
+        dsh_version: ["0.2.2-rc.5", "0.3.0-rc.1", "0.3.0-rc.5", "0.4.0-alpha.1"]
     steps:
       - uses: actions/checkout@v5
         with:

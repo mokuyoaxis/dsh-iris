@@ -245,7 +245,7 @@ try {
         assert.equal(currentPackage.peerDependencies[peerName], DSH_SUPPORT_RANGE, peerName);
       }
       const { engines: _engines, ...peerOnly } = currentPackage;
-      const unlistedControls = ['0.2.2-rc.6', '0.2.2', '0.2.3-alpha.1', '0.3.0-alpha.2', '0.3.0-rc.2', '0.3.0'];
+      const unlistedControls = ['0.2.2-rc.6', '0.2.2', '0.2.3-alpha.1', '0.3.0-alpha.2', '0.3.0-rc.6', '0.3.0', '0.4.0-alpha.2', '0.4.0'];
       for (const candidate of [currentPackage, peerOnly]) {
         assert.equal(boot.evaluatePluginCompatibility(candidate, {}, manifest.version), undefined);
         for (const supported of SUPPORTED_DSH_VERSIONS) {
