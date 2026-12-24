@@ -8,6 +8,12 @@
 
 主题配色沿用 `lib/web/styles.css` 的工作台六色光谱（`#45317D`、`#6F69B8`、`#BB78AD`、`#E59B76`、`#ED9C91`、`#F0D09C`）与叶片青绿；深色版本提亮花瓣与字标以保证暗底对比度。下方原像素鸢尾配色继续适用于历史像素资产。
 
+## 0.4 预发布视觉横幅（Optical Studio）
+
+- [浅色版](iris-0.4-alpha-banner.svg) / [深色版](iris-0.4-alpha-banner-dark.svg)：面向 `0.4.0-alpha` 预发布阶段（发行说明与发布展示）的 `1000×216` 宽幅光学取景框横幅，**暂不替代稳定版 README 主标志 `iris-wordmark*.svg`**。
+- 构成：左侧 38 面尺规作图多三角形拼接鸢尾花与光圈刻度、中段 6 通道棱镜光谱折射桥、右侧 3D 倒角像素立体 `IRIS` 字标（含双层投影）及右上角 `0.4 · ALPHA` 虚线胶囊；配色严格限定在工作台官方 6 色鸢尾光谱（`#45317D`、`#6F69B8`、`#BB78AD`、`#E59B76`、`#ED9C91`、`#F0D09C`）及其明暗变体，不含额外绿/蓝色。
+- 复现与后续阶段：由零外部依赖脚本 `scripts/gen-brand-0.4.mjs` 确定性生成（默认 `node scripts/gen-brand-0.4.mjs` 仅输出当前 `alpha` 横幅；后续进入 `beta` 与 `0.4.x` 正式版时可按 `--stage beta` / `--stage ga` 输出对应阶段横幅与三档体系）。
+
 ## 11.28 纪念日特别版徽标（限定）
 
 - [浅色版](iris-anniversary-1128.svg) / [深色版](iris-anniversary-1128-dark.svg)：仅限 **2026-11-28 与 Iris 0.3.3** 的 11.28 纪念日限定小徽标，以 `M` 与三瓣鸢尾花构成（源自站点头标造型），采用工作台五色鸢尾光谱，透明底 `36×36` 逻辑画布（`viewBox="3 -1 34 34"`），在 `README.md` 与 `README.en.md` 中以 `28×28` 尺寸自适应深浅色展示，不替代常规主标志 `iris-wordmark*.svg`。
@@ -27,6 +33,8 @@
 
 | 文件 | 用途 |
 |---|---|
+| `iris-0.4-alpha-banner.svg`（1000×216） | `0.4.0-alpha` 预发布浅色底光学蓝图横幅：尺规多三角鸢尾花 + 6 通道棱镜折射 + 3D 倒角像素 `IRIS`，用于预发布说明与展示 |
+| `iris-0.4-alpha-banner-dark.svg`（1000×216） | `0.4.0-alpha` 预发布深色底光学蓝图横幅（适配 GitHub Dark Mode） |
 | `iris-wordmark.svg`（310×138） | 0.3.0 README 浅色底及通用回退主组合标志：矢量鸢尾徽记 + 定制 `Iris.` 路径字标，透明底，推荐宽度 `340px` |
 | `iris-wordmark-dark.svg`（310×138） | 0.3.0 README 深色底自适应主组合标志：提亮花瓣与亮薰衣草紫字标，用于 GitHub Dark Mode |
 | `iris-anniversary-1128.svg`（36×36） | 11.28 纪念日特别版浅色小徽标（M 与三瓣鸢尾花，仅限 2026-11-28 与 Iris 0.3.3） |
