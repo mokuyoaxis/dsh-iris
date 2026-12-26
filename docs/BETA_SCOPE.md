@@ -1,6 +1,6 @@
 # Iris 0.3.10 范围与兼容约定
 
-本文汇总 **Iris 0.3.10** 的功能范围、数据边界与兼容性约定（[0.3.10 发行说明](releases/0.3.10.md)）。历史发行细节见 [0.3.9 发行说明](releases/0.3.9.md)、[0.3.8 发行说明](releases/0.3.8.md)、[0.3.7 发行说明](releases/0.3.7.md)、[0.3.6 发行说明](releases/0.3.6.md)、[0.3.5 发行说明](releases/0.3.5.md)、[0.3.4 发行说明](releases/0.3.4.md)、[0.3.3 发行说明](releases/0.3.3.md) 和 [0.3.2 发行说明](releases/0.3.2.md)，升级与回滚条件见 [升级指南](UPGRADING_0.3.md)。
+本文汇总 **Iris 0.3.10** 的功能范围、数据边界与兼容性约定（[0.3.10 发行说明](releases/0.3.10.md)），并标明 `0.4` 预发布冻结的兼容延续边界（[0.4.0-beta.1 预发布说明](releases/0.4.0-beta.1.md) · [0.4 升级指南](UPGRADING_0.4.md)）。历史发行细节见 [0.3.9 发行说明](releases/0.3.9.md)、[0.3.8 发行说明](releases/0.3.8.md)、[0.3.7 发行说明](releases/0.3.7.md)、[0.3.6 发行说明](releases/0.3.6.md)、[0.3.5 发行说明](releases/0.3.5.md)、[0.3.4 发行说明](releases/0.3.4.md)、[0.3.3 发行说明](releases/0.3.3.md) 和 [0.3.2 发行说明](releases/0.3.2.md)，0.3 升级与回滚条件见 [0.3 升级指南](UPGRADING_0.3.md)。
 
 ## 功能范围与边界
 
@@ -16,8 +16,8 @@
 | **提示词编辑与文本辅助（0.3.4）** | DSH 泡泡默认零模型本地排版（`local-format`，可逐字节还原）、有界 Myers 逐处对照与四类约束提醒、单处恢复、原稿直提建议与 `directions-v1` 方向/细节卡；Core Web 生图/改图草稿内置零费用本地提示词编辑器（排版、前后缀组装、逐处恢复与 4% 容差画幅提醒），拥有草稿创建权限（`--allow-local-writes` 或 `--allow-execution`）时所有者另可通过 `--prompt-text-config` 显式接入独立 OpenAI Chat Completions 文本模型改写与建议（上游走 SSE、Core Web 接口返回普通 JSON；支持 `apiKeyEnv` 或推荐用于本机的 `auth: "none"` 及 `configId`+`networkPoolId` 故障关闭出口绑定） | Core Web 提示词编辑当前仅面向可编辑的生图与改图草稿，不写入 Core Run/Task/Artifact 或占用 writer 租约；只读工作台可带配置启动但不展示能力、调用端点返回 `403`，MCP 连接一律返回 `403`，单实例并发上限 2；出口池预检失败时未发送模型生成请求（仍可能发生 TCP/CONNECT 探测）；外部文本模型质量与思考 token 消耗取决于所选模型；Headless CLI `prompt.optimize` 与 MCP 提示词入口留待后续评估 |
 | **执行与恢复** | 单根单写者租约、持久 Run/Task/Attempt/Operation、有界媒体调度、原 UUID 恢复（含 `video-s2v` 双源恢复）、`run_operations` 分页、`waitMs` 有界只读等待与本地停止 | 默认串行执行；`unknown` 受理或交付失败绝不自动重提；本地停止不代表远端停费 |
 | **MCP 连接** | stdio 与 Streamable HTTP、8 种客户端预设、按功能/工具/scope 授权、配置导出与自检 | 不自动安装或扫描客户端；不聚合第三方 MCP 服务；旧冻结 12 工具连接清单不自动扩权 |
-| **插件与 Panel** | 5 类贡献（Provider 含 `supportsVideoMode`、多模态业务含 `artifactInputTypes`/`artifact.lineage`、页面、设置、预览器）、宿主托管自动表单、共享工作台上下文、支持整套 Panel 替换 | 插件属于受信任代码（非沙箱/市场）；页面挂载不自动授予业务执行或 MCP 权限 |
-| **DSH 原生插件** | 兼容 [32 个经实测的准确 DSH 版本](DSH_COMPATIBILITY.md) | Iris 最低 Node ≥22.1.0，DSH 0.2.2 要求 ≥24.9.0，`0.3.0-alpha.1`、`0.3.0-rc.1`–`rc.5` 与 `0.4.0-alpha.1` 要求 `^24.22.3 \|\| >=26.13.1`。`0.2.3-alpha.*` 暂未纳入 |
+| **插件与 Panel** | 5 类贡献（Provider 含 `supportsVideoMode`、多模态业务含 `artifactInputTypes`/`artifact.lineage`、页面、设置、预览器）、宿主托管自动表单（含结果卡渲染器切换与 `0.4.0-beta.1` 刷新保留有效输入）、共享工作台上下文、支持整套 Panel 替换 | 插件属于受信任代码（非沙箱/市场）；页面挂载不自动授予业务执行或 MCP 权限；受限连接插件来源不可见/不存在统一返回 `404 IRIS_API_NOT_FOUND`（`0.4.0-alpha.2+`）；持久化 `failureCode` 枚举冻结为 3 项，底层异常留在本机日志而不透传远端 |
+| **DSH 原生插件** | 兼容 [32 个经实测的准确 DSH 版本](DSH_COMPATIBILITY.md)；`0.4.0-alpha.1+` 另支持 DSH `0.4` 按任务辅助模型槽位与 `$DSH_HOME` 多目录工作区隔离 | Iris 最低 Node ≥22.1.0，DSH 0.2.2 要求 ≥24.9.0，`0.3.0-alpha.1`、`0.3.0-rc.1`–`rc.5` 与 `0.4.0-alpha.1` 要求 `^24.22.3 \|\| >=26.13.1`。`0.2.3-alpha.*` 暂未纳入；DSH 会话工作区显式导出已后置至 `0.4.1+` |
 
 相关详细文档：[从零启动](CORE_QUICKSTART.md) · [模型服务](PROVIDER_SETTINGS.md) · [网络工作台](NETWORK_WORKBENCH.md) · [媒体调度](MEDIA_SCHEDULING.md) · [MCP 指南](MCP.md) · [插件开发](PLUGIN_DEVELOPMENT.md)。
 
@@ -30,7 +30,7 @@
 - **受控宿主上下文**：持久业务通过有限的 Core 命令与 Operation 执行；浏览器端页面、设置与预览器通过公开的上下文接口挂载。请注意，Node 插件与 Shadow DOM 均用于结构隔离而非安全沙箱。
 - **版本变更纪律**：修改可观察的输入/输出契约、权限边界或依赖语义时，须同步升级插件或贡献版本号，避免旧记录错配恢复。
 
-开发者可参考[独立插件模板](PLUGIN_DEVELOPMENT.md)与[万相 Provider 模板](../templates/provider-starter/README.md)（完整边界见 [Provider 最小契约](PROVIDER_PLUGIN_CONTRACT.md)）。请始终从 `package.json` 声明的公开子路径导入，避免直接依赖 `lib/` 内部文件。
+开发者可参考[独立插件模板](PLUGIN_DEVELOPMENT.md)与[万相 Provider 模板](../templates/provider-starter/README.md)（完整边界见 [Provider 最小契约](PROVIDER_PLUGIN_CONTRACT.md) 与 [0.4 升级指南](UPGRADING_0.4.md)）。请始终从 `package.json` 声明的公开子路径导入（第三方插件统一使用 `@mokuyoaxis/dsh-iris/plugins`；`/client` 仅面向 DSH 浏览器与 `import type`），避免直接依赖 `lib/` 内部文件。
 
 ## 运行环境与已知限制
 

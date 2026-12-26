@@ -44,13 +44,13 @@ Bearer、Host/Origin 与 CSP 是不同边界，不能相互替代。静态预览
 | 方法与路径 | 输入 | 语义 |
 |---|---|---|
 | `GET /plugin-operations/catalog` | `offset`、`limit=1..30` | 当前连接选择的业务、准确依赖、输入 Schema、available及现有图片；分页沿用作品库 offset/total，过滤不支持类型及超过8 MiB的图片，nextOffset用于继续读取 |
-| `POST /plugin-operations` | UUIDv4 `Idempotency-Key`，`{operationId,dependency,input}`，正文最多64 KiB | 需要 execute 和 plugin_call。受理后返回 202，同 Key 同输入读原记录，变更冲突。对受限连接，新请求中任一声明来源不可见或不存在时统一返回 404 IRIS_API_NOT_FOUND，不创建操作或绑定 Key。可见来源的媒体类型或大小不符仍返回 400 |
+| `POST /plugin-operations` | UUIDv4 `Idempotency-Key`，`{operationId,dependency,input}`，正文最多64 KiB | 需要 execute 和 plugin_call。受理后返回 202，同 Key 同输入读原记录，变更冲突。对受限连接，新请求中任一声明来源不可见或不存在时统一返回 `404 IRIS_API_NOT_FOUND`，不创建操作或绑定 Key；全部来源均可见时，媒体类型或大小不符返回公开安全的 `400 IRIS_PLUGIN_INPUT_INVALID` |
 | `GET /plugin-operations` | `limit=1..30`、`cursor` | 按当前准确业务选择过滤后分页的持久历史；owner可读全部，不要求插件实现仍安装 |
 | `GET /operations/:id`、`GET /operations?key=…`、`POST /operations/:id/cancel` | 原 ID/UUID；cancel正文 `{}` | 复用原查询/接回/本地停止，按记录的准确依赖鉴权；新业务结果含Core确认的artifactIds |
 
-会话附 `pluginExecution/pluginOperations` 和允许的 plugins.catalog/plugins.execute 等别名。工作台有内建业务记录页，插件缺失仍可查原作品。启动将遗留在途记录标为 interrupted，不自动重做；业务 succeeded 仅表示处理器返回及Core命令完成。详见[真实业务](CONTACT_SHEET.md)。
+会话附 `pluginExecution/pluginOperations` 和允许的 plugins.catalog/plugins.execute 等别名。工作台有内建业务记录页，插件缺失仍可查原作品。启动将遗留在途记录标为 interrupted，不自动重做；业务 succeeded 仅表示处理器返回及Core命令完成。持久化 `failureCode` 枚举冻结为 `dependency_unavailable` / `permission_denied` / `execution_failed`（外部工具缺失、子进程超时等运行期异常均落入 `execution_failed`，协作取消记录为 `state: "canceled"`），远端响应绝不透传原始 `stderr` 或宿主绝对路径，详细堆栈仅保留在本机服务端日志（`iris_local_api_error`）。详见[真实业务](CONTACT_SHEET.md)、[插件失败诊断约定](PLUGINS.md#失败诊断约定与边界)与 [0.4 升级指南](UPGRADING_0.4.md)。
 
-下列 GET/HEAD 已有实现。Operation 路由需 beta.1 的显式执行模式。I4B 提供 images/runs 两个 POST，执行模式另含 continue/cancel，selection 需独立 `--allow-selection`。JSON 响应含 `contractVersion: 0`。列表最多 30 项，摘要不含 Prompt。创建 JSON 上限 64 KiB，执行、选择与连接 JSON 上限 8 KiB。未知或重复查询参数和带正文的只读请求拒绝。
+下列 GET/HEAD 已有实现。Operation 路由需显式执行模式（内置流程为 `--allow-execution`，插件业务为显式选入 `allowedOperations`）。I4B 提供 images/runs 两个 POST，执行模式另含 continue/cancel，selection 需独立 `--allow-selection`。JSON 响应含 `contractVersion: 0`。列表最多 30 项，摘要不含 Prompt。创建 JSON 上限 64 KiB，执行、选择与连接 JSON 上限 8 KiB。未知或重复查询参数和带正文的只读请求拒绝。
 
 | 方法与路径 | 输入 | 语义 |
 |---|---|---|

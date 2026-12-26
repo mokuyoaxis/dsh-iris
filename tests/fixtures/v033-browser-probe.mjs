@@ -422,17 +422,18 @@ export async function verifyV033Browser({ out, cdp, evaluate, click, wait, choos
     await field('#tool-plugin-op-fields [data-plugin-field="strictMode"]', '0');
     await field('#tool-plugin-op-fields [data-plugin-field="tags"]', '["  padded  ", ""]');
     await field('#tool-plugin-op-fields [data-plugin-field="options"]', '{"tag":"iris","weight":3}');
+    await evaluate("window.__preRunAudioSelect = document.querySelector('#tool-plugin-op-fields [data-plugin-field=\"audioId\"]');");
     await click('#tool-plugin-op-submit');
-    await wait(() => evaluate("!document.querySelector('#tool-plugin-op-result').hidden&&document.querySelector('#tool-plugin-op-artifacts .plugin-op-artifact-card pre')?.textContent.includes('\"buckets\": 8')"), 'auto-form plugin executed and previewed JSON artifact');
+    await wait(() => evaluate("!document.querySelector('#tool-plugin-op-result').hidden&&document.querySelector('#tool-plugin-op-artifacts .plugin-op-artifact-card pre')?.textContent.includes('\"buckets\": 8')&&document.querySelector('#tool-plugin-op-fields [data-plugin-field=\"audioId\"]')!==window.__preRunAudioSelect"), 'auto-form plugin executed, refreshed artifact picker DOM, and previewed JSON artifact');
     await check('auto-form preserves boolean enum false, required empty artifact array [], exact string array whitespace and nested JSON object', "(()=>{const text=document.querySelector('#tool-plugin-op-artifacts .plugin-op-artifact-card pre')?.textContent||'';const data=JSON.parse(text);return data.strictMode===false&&Array.isArray(data.extraRefs)&&data.extraRefs.length===0&&Array.isArray(data.tags)&&data.tags.length===2&&data.tags[0]==='  padded  '&&data.tags[1]===''&&data.options?.tag==='iris'&&data.options?.weight===3&&data.runs===0;})()");
-    // Also verify required string array accepts exact empty array [] cleanly!
-    await field('#tool-plugin-op-fields [data-plugin-field="audioId"]', seededAudio.id);
+    // 0.4.0-beta.1 A1 regression: after terminal refresh rebuilt DOM, ALL valid selections & parameters MUST be auto-preserved (NO manual refilling of audioId / buckets / strictMode)!
+    await check('auto-form automatically preserves selected source artifact and parameters across post-run artifact refresh', `(()=>{const q=f=>document.querySelector('#tool-plugin-op-fields [data-plugin-field="'+f+'"]')?.value;return q('audioId')===${JSON.stringify(seededAudio.id)}&&q('profile')==='full'&&q('buckets')==='8'&&q('strictMode')==='0'&&q('tags')==='["  padded  ", ""]'&&q('options')==='{"tag":"iris","weight":3}';})()`);
+    // Tweak ONLY profile, tags and options (leaving preserved audioId, buckets=8 and strictMode=0 untouched) and rerun immediately!
     await field('#tool-plugin-op-fields [data-plugin-field="profile"]', 'quick');
-    await field('#tool-plugin-op-fields [data-plugin-field="strictMode"]', '0');
     await field('#tool-plugin-op-fields [data-plugin-field="tags"]', '[]');
     await field('#tool-plugin-op-fields [data-plugin-field="options"]', '{"tag":"empty","weight":1}');
     await click('#tool-plugin-op-submit');
-    await wait(() => evaluate("(()=>{const text=document.querySelector('#tool-plugin-op-artifacts .plugin-op-artifact-card pre')?.textContent||'';if(!text)return false;const data=JSON.parse(text);return data.options?.tag==='empty'&&Array.isArray(data.tags)&&data.tags.length===0;})()"), 'auto-form accepts required empty array []');
+    await wait(() => evaluate(`(()=>{const text=document.querySelector('#tool-plugin-op-artifacts .plugin-op-artifact-card pre')?.textContent||'';if(!text)return false;const data=JSON.parse(text);return data.source===${JSON.stringify(seededAudio.id)}&&data.profile==='quick'&&data.buckets===8&&data.strictMode===false&&data.options?.tag==='empty'&&Array.isArray(data.tags)&&data.tags.length===0;})()`), 'auto-form rerun preserves untouched fields and accepts required empty array []');
     await click('#tool-plugin-op-artifacts .plugin-op-artifact-card [data-plugin-lineage]');
     await wait(() => evaluate(`!document.querySelector('#tool-lineage-panel').hidden&&document.querySelector('#tool-lineage-body').textContent.includes(${JSON.stringify(seededAudio.id)})`), 'auto-form artifact lineage opens inline');
     await measure('v033-plugin-autoform-desktop');
@@ -578,13 +579,146 @@ export async function verifyV033Browser({ out, cdp, evaluate, click, wait, choos
       form4.deactivate();
       const rendererDeactivatedOk = picker.value === '' && slot?.hidden === true && defaultBox?.hidden === false && rendererEvents.at(-1) === 'stop:example.probe.json';
       form4.disconnect();
+
+      // 6) 0.4.0-beta.1 A1 real-DOM preservation & eviction lifecycle:
+      //    typed enum/const raw DOM value retention, >50 out-of-page valid artifact preservation,
+      //    confirmed 404 eviction, non-404 metadata error retention + warning, op-switch clear, and reconnect DOM/snapshot clear!
+      const artInPage = 'artifact_' + '1'.repeat(24);
+      const artOutValid = 'artifact_' + '2'.repeat(24);
+      const artOut404 = 'artifact_' + '3'.repeat(24);
+      const artOut500 = 'artifact_' + '4'.repeat(24);
+      const artImg = 'artifact_' + '5'.repeat(24);
+      const depPreserveA = { contractVersion: 0, pluginId: 'example.preserve', pluginVersion: '1.0.0', kind: 'operations', contributionId: 'example.preserve.a', contributionVersion: '1.0.0' };
+      const depPreserveB = { contractVersion: 0, pluginId: 'example.preserve', pluginVersion: '1.0.0', kind: 'operations', contributionId: 'example.preserve.b', contributionVersion: '1.0.0' };
+      const preserveCatalog = { contractVersion: 0, operations: [
+        {
+          id: 'example.preserve.a', title: 'Preserve A', dependency: depPreserveA, available: true,
+          artifactInputs: ['audioId', 'refs'],
+          artifactInputTypes: { audioId: ['audio'], refs: ['image', 'audio'] },
+          inputSchema: {
+            type: 'object',
+            properties: {
+              audioId: { type: 'string', pattern: '^artifact_[a-f0-9]{24}$', title: 'Audio' },
+              refs: { type: 'array', items: { type: 'string', pattern: '^artifact_[a-f0-9]{24}$' }, minItems: 0, title: 'Refs' },
+              strict: { type: 'boolean', enum: [false, true], title: 'Strict' },
+              level: { type: 'integer', enum: [1, 2, 4], title: 'Level' },
+              fixedOff: { const: false, title: 'FixedOff' },
+              enabled: { type: 'boolean', title: 'Enabled' },
+              note: { type: 'string', title: 'Note' }
+            },
+            required: ['audioId', 'refs', 'strict', 'level', 'fixedOff'],
+            additionalProperties: false
+          }
+        },
+        {
+          id: 'example.preserve.b', title: 'Preserve B', dependency: depPreserveB, available: true,
+          inputSchema: {
+            type: 'object',
+            properties: {
+              note: { type: 'string', default: 'default-b', title: 'Note B' }
+            },
+            additionalProperties: false
+          }
+        }
+      ] };
+      let artifactList = [
+        { artifactId: artInPage, kind: 'audio-import', mediaType: 'audio/wav', size: 100 },
+        { artifactId: artOutValid, kind: 'audio-import', mediaType: 'audio/wav', size: 200 },
+        { artifactId: artOut404, kind: 'audio-import', mediaType: 'audio/wav', size: 300 },
+        { artifactId: artOut500, kind: 'audio-import', mediaType: 'audio/wav', size: 400 },
+        { artifactId: artImg, kind: 'image-import', mediaType: 'image/png', size: 500 }
+      ];
+      let metaMode = 'valid';
+      const submittedPayloads = [];
+      const preserveClientA = {
+        get: async path => path.includes('catalog') ? preserveCatalog : { contractVersion: 0, artifacts: [] },
+        listArtifacts: async () => ({ contractVersion: 0, artifacts: artifactList }),
+        getArtifactMeta: async id => {
+          if (id === artOutValid) {
+            if (metaMode === 'valid') return { artifactId: id, kind: 'audio-import', mediaType: 'audio/wav', size: 200 };
+            if (metaMode === 'wrong_kind') return { artifactId: id, kind: 'image-import', mediaType: 'image/png', size: 200 };
+          }
+          if (id === artOut404) throw Object.assign(new Error('not found'), { status: 404, code: 'IRIS_ARTIFACT_NOT_FOUND' });
+          if (id === artOut500) throw Object.assign(new Error('temporary error'), { status: 503 });
+          return { artifactId: id, kind: 'audio-import', mediaType: 'audio/wav', size: 100 };
+        },
+        callPlugin: async ({ input }) => {
+          submittedPayloads.push(input);
+          return { operation: { id: opId, operationId: 'example.preserve.a', state: 'succeeded', dependency: depPreserveA, result: { value: { ok: true }, artifactIds: [] } } };
+        }
+      };
+      const form5 = createPluginOpForm({ describe: e => String(e?.message || e), pollLimit: 2, pollIntervalMs: 10, firstPollMs: 10 });
+      form5.connect(preserveClientA, { pluginExecution: true, pluginOperations: [depPreserveA, depPreserveB], operations: [] });
+      await form5.activate();
+      const qField = name => document.querySelector('#tool-plugin-op-fields [data-plugin-field="' + name + '"]');
+      // Select artOutValid in audioId, check artImg + artOut404 + artOut500 in refs, set non-string enum/const/bool/text
+      qField('audioId').value = artOutValid;
+      qField('strict').value = '0';
+      qField('level').value = '2';
+      qField('fixedOff').value = '0';
+      qField('enabled').checked = true;
+      qField('note').value = 'keep-across-refresh';
+      for (const box of qField('refs').querySelectorAll('input[type="checkbox"]')) {
+        if ([artImg, artOut404, artOut500].includes(box.value)) box.checked = true;
+      }
+      // Simulate page roll: only artInPage & artImg remain in first 50 items; artOutValid is >50 valid, artOut404 is deleted 404, artOut500 fails transiently with 503!
+      artifactList = [
+        { artifactId: artInPage, kind: 'audio-import', mediaType: 'audio/wav', size: 100 },
+        { artifactId: artImg, kind: 'image-import', mediaType: 'image/png', size: 500 }
+      ];
+      form5.deactivate();
+      await form5.activate();
+      const refsChecked = [...qField('refs').querySelectorAll('input:checked')].map(n => n.value);
+      const feedbackWarn = document.querySelector('#tool-plugin-op-feedback').textContent;
+      const preserveDomOk = qField('audioId').value === artOutValid
+        && Boolean(qField('audioId').querySelector('option[value="' + artOutValid + '"][data-preserved-artifact="true"]'))
+        && refsChecked.includes(artImg) && refsChecked.includes(artOut500) && !refsChecked.includes(artOut404)
+        && qField('strict').value === '0' && qField('level').value === '2' && qField('fixedOff').value === '0'
+        && qField('enabled').checked === true && qField('note').value === 'keep-across-refresh'
+        && feedbackWarn.includes('暂时无法核对');
+      // Submitting after out-of-page preservation sends exact typed values (strict:false, level:4, fixedOff:false, audioId:artOutValid)!
+      document.querySelector('#tool-plugin-op-form').requestSubmit();
+      await new Promise(r => setTimeout(r, 60));
+      const preservedSubmitOk = submittedPayloads.length === 1
+        && submittedPayloads[0].audioId === artOutValid
+        && submittedPayloads[0].strict === false
+        && submittedPayloads[0].level === 4
+        && submittedPayloads[0].fixedOff === false
+        && submittedPayloads[0].enabled === true
+        && submittedPayloads[0].note === 'keep-across-refresh';
+      // Media-kind mismatch evicts out-of-page scalar selection
+      metaMode = 'wrong_kind';
+      await form5.activate();
+      const wrongKindEvictedOk = qField('audioId').value === '';
+      // Switching operation clears snapshot (does NOT bleed note='keep-across-refresh' into Preserve B or back into Preserve A!)
+      select.value = 'example.preserve.b';
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+      const opSwitchClearedB = qField('note')?.value === 'default-b';
+      select.value = 'example.preserve.a';
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+      const opSwitchClearedA = qField('note')?.value === '';
+      // Calling connect() directly with a new client without disconnect() clears residual DOM and snapshot!
+      qField('note').value = 'stale-session-a';
+      const preserveClientB = {
+        get: async path => path.includes('catalog') ? preserveCatalog : { contractVersion: 0, artifacts: [] },
+        listArtifacts: async () => ({ contractVersion: 0, artifacts: artifactList }),
+        getArtifactMeta: async id => ({ artifactId: id, kind: 'audio-import', mediaType: 'audio/wav', size: 100 })
+      };
+      form5.connect(preserveClientB, { pluginExecution: true, pluginOperations: [depPreserveA, depPreserveB], operations: [] });
+      const connectClearedDom = document.querySelector('#tool-plugin-op-fields').children.length === 0;
+      await form5.activate();
+      const connectIsolatedSnapshot = qField('note')?.value === '';
+      form5.disconnect();
+
       return unlockedBeforeSwitch && preservedAfterSwitch && recovered
         && Boolean(keyA) && bBlocked && noOverwrite && aReenabled && reusedKeyA
         && blockedBefore404 && unlockedAfter404 && bSucceededAfter404
-        && rendererDefaultOk && rendererMountedOk && rendererDeactivatedOk;
+        && rendererDefaultOk && rendererMountedOk && rendererDeactivatedOk
+        && preserveDomOk && preservedSubmitOk && wrongKindEvictedOk
+        && opSwitchClearedB && opSwitchClearedA && connectClearedDom && connectIsolatedSnapshot;
     })()`);
-    assert.equal(pollPauseOk, true, 'auto-poll pause and result-card renderer picker lifecycle must pass');
-    result.checks.push('auto-poll pause preserves lookup button and result-card renderer picker defaults, mounts and cleans up cleanly'); save();
+    assert.equal(pollPauseOk, true, 'auto-poll pause, result-card renderer picker, and A1 form preservation lifecycle must pass');
+    result.checks.push('auto-poll pause, result-card renderer picker, and A1 form preservation/eviction/reset lifecycle pass'); save();
     result.status = 'passed'; save();
   } finally {
     await registry.dispose();

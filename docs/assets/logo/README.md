@@ -10,9 +10,10 @@
 
 ## 0.4 预发布视觉横幅（Optical Studio）
 
-- [浅色版](iris-0.4-alpha-banner.svg) / [深色版](iris-0.4-alpha-banner-dark.svg)：面向 `0.4.0-alpha` 预发布阶段的 `1000×216` 宽幅光学取景框横幅，当前已用于中英文 README（推荐宽度 `760px`）与 `0.4.0-alpha.1` 预发布说明主横幅；0.3.x `iris-wordmark*.svg` 保留作为稳定版/紧凑场景资产。
-- 构成：左侧 38 面尺规作图多三角形拼接鸢尾花与光圈刻度、中段 6 通道棱镜光谱折射桥、右侧 3D 倒角像素立体 `IRIS` 字标（含双层投影）及右上角 `0.4 · ALPHA` 虚线胶囊；配色严格限定在工作台官方 6 色鸢尾光谱（`#45317D`、`#6F69B8`、`#BB78AD`、`#E59B76`、`#ED9C91`、`#F0D09C`）及其明暗变体，不含额外绿/蓝色。
-- 复现与后续阶段：由零外部依赖脚本 `scripts/gen-brand-0.4.mjs` 确定性生成（默认 `node scripts/gen-brand-0.4.mjs` 仅输出当前 `alpha` 横幅；后续进入 `beta` 与 `0.4.x` 正式版时可按 `--stage beta` / `--stage ga` 输出对应阶段横幅与三档体系）。
+- **Beta 阶段横幅（当前预发布展示）**：[浅色版](iris-0.4-beta-banner.svg) / [深色版](iris-0.4-beta-banner-dark.svg)（`1000×216`），用于中英文 README（推荐宽度 `760px`）与 `0.4.0-beta.1` 预发布说明主横幅。采用「暗房合焦」阶段语言：闭合双锁点对焦环 + 38 面尺规多三角显影紫兰晶面鸢尾花 + 5 实 1 显影 6 通道棱镜光谱折射桥 + 3D 倒角像素立体 `IRIS` 字标 + 右上角实线胶囊 `0.4 · BETA`。
+- **Alpha 历史横幅（保留外链）**：[浅色版](iris-0.4-alpha-banner.svg) / [深色版](iris-0.4-alpha-banner-dark.svg)（`1000×216`），保留作为 `0.4.0-alpha.1` / `0.4.0-alpha.2` 历史发行说明的固定外链资产（不删除），0.3.x `iris-wordmark*.svg` 同样保留作为稳定版与紧凑场景资产。
+- 配色严格限定在工作台官方 6 色鸢尾光谱（`#45317D`、`#6F69B8`、`#BB78AD`、`#E59B76`、`#ED9C91`、`#F0D09C`）及其明暗变体，不含额外绿/蓝色。
+- 复现与后续阶段：由零外部依赖脚本 `scripts/gen-brand-0.4.mjs` 确定性生成（`--stage alpha` / `--stage beta` / `--stage ga` / `--all`）。
 
 ## 11.28 纪念日特别版徽标（限定）
 
@@ -33,8 +34,10 @@
 
 | 文件 | 用途 |
 |---|---|
-| `iris-0.4-alpha-banner.svg`（1000×216） | `0.4.0-alpha` 预发布浅色底光学蓝图横幅：尺规多三角鸢尾花 + 6 通道棱镜折射 + 3D 倒角像素 `IRIS`，用于预发布说明与展示 |
-| `iris-0.4-alpha-banner-dark.svg`（1000×216） | `0.4.0-alpha` 预发布深色底光学蓝图横幅（适配 GitHub Dark Mode） |
+| `iris-0.4-beta-banner.svg`（1000×216） | `0.4.0-beta` 预发布浅色底「暗房合焦」横幅：闭合双锁对焦环 + 38 面显影紫兰鸢尾花 + 6 通道棱镜折射 + 3D 倒角像素 `IRIS`，用于 README 与 Beta 预发布说明 |
+| `iris-0.4-beta-banner-dark.svg`（1000×216） | `0.4.0-beta` 预发布深色底「暗房合焦」横幅（适配 GitHub Dark Mode） |
+| `iris-0.4-alpha-banner.svg`（1000×216） | `0.4.0-alpha` 历史预发布浅色底光学蓝图横幅（保留供 `v0.4.0-alpha.1` / `alpha.2` 外链使用） |
+| `iris-0.4-alpha-banner-dark.svg`（1000×216） | `0.4.0-alpha` 历史预发布深色底光学蓝图横幅（适配 GitHub Dark Mode） |
 | `iris-wordmark.svg`（310×138） | 0.3.0 README 浅色底及通用回退主组合标志：矢量鸢尾徽记 + 定制 `Iris.` 路径字标，透明底，推荐宽度 `340px` |
 | `iris-wordmark-dark.svg`（310×138） | 0.3.0 README 深色底自适应主组合标志：提亮花瓣与亮薰衣草紫字标，用于 GitHub Dark Mode |
 | `iris-anniversary-1128.svg`（36×36） | 11.28 纪念日特别版浅色小徽标（M 与三瓣鸢尾花，仅限 2026-11-28 与 Iris 0.3.3） |

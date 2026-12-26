@@ -7,7 +7,7 @@ import { createLocalReadApi } from '../lib/local-api.js';
 import { createReadClient } from '../lib/web/transport.js';
 import { createMediaClient } from '../lib/web/media-client.js';
 import { presentReadOnlyFlow, presentFlow } from '../lib/web/flow-view.js';
-import { schemaFieldSpecs, collectSchemaFormInput } from '../lib/web/plugin-op-form.js';
+import { schemaFieldSpecs, collectSchemaFormInput, collectMissingArtifactIds, reconcilePluginFormSnapshot } from '../lib/web/plugin-op-form.js';
 import { FLOW_SOURCE } from './fixtures/image-flow-fixture.mjs';
 import { AUDIO_WAV } from './fixtures/audio-flow-fixture.mjs';
 import { useTempDshHome } from './test-env.js';
@@ -153,6 +153,130 @@ const uuid = () => crypto.randomUUID();
     () => collectSchemaFormInput(artArrSpecs, { zeroAllowed: [], defaultZero: [], atLeastOne: [] }),
     /至少需要 1 项/
   );
+}
+
+// 1b. Pure snapshot reconciliation unit tests (no DOM): same-op preservation, >50 out-of-page retention, confirmed 404 eviction, non-404 error retention, media-kind mismatch & cross-op/client isolation!
+{
+  const specs = schemaFieldSpecs({
+    artifactInputs: ['audioId', 'refs'],
+    artifactInputTypes: { audioId: ['audio'], refs: ['image', 'audio'] },
+    inputSchema: {
+      type: 'object',
+      properties: {
+        audioId: { type: 'string', pattern: '^artifact_[a-f0-9]{24}$', title: '音频' },
+        refs: { type: 'array', items: { type: 'string', pattern: '^artifact_[a-f0-9]{24}$' }, minItems: 0, title: '参考' },
+        profile: { type: 'string', enum: ['quick', 'full'], default: 'quick' },
+        strict: { type: 'boolean', enum: [false, true] },
+        fixedOff: { const: false },
+        flag: { type: 'boolean', default: false },
+        buckets: { type: 'integer', minimum: 1, maximum: 16 },
+        note: { type: 'string' },
+        meta: { type: 'object', properties: { tag: { type: 'string' } }, additionalProperties: false }
+      },
+      required: ['audioId', 'refs', 'profile', 'strict', 'fixedOff'],
+      additionalProperties: false
+    }
+  });
+  const audioInPage = 'artifact_' + '1'.repeat(24);
+  const audioOffPageValid = 'artifact_' + '2'.repeat(24);
+  const imgOffPageValid = 'artifact_' + '3'.repeat(24);
+  const deleted404 = 'artifact_' + '4'.repeat(24);
+  const transient500 = 'artifact_' + '5'.repeat(24);
+  const wrongKindInPage = 'artifact_' + '6'.repeat(24);
+  const wrongKindOffPage = 'artifact_' + '7'.repeat(24);
+  const clientA = { id: 'A' };
+  const clientB = { id: 'B' };
+  const firstPage = [
+    { artifactId: audioInPage, kind: 'audio-import', mediaType: 'audio/wav', size: 120 },
+    { artifactId: wrongKindInPage, kind: 'image-import', mediaType: 'image/png', size: 240 }
+  ];
+
+  // Missing-ID discovery only collects IDs absent from the latest page (deduplicated)
+  const missing = collectMissingArtifactIds(specs, {
+    audioId: audioOffPageValid,
+    refs: [audioInPage, audioOffPageValid, imgOffPageValid, deleted404, transient500, wrongKindOffPage]
+  }, firstPage);
+  assert.deepEqual(missing, [audioOffPageValid, imgOffPageValid, deleted404, transient500, wrongKindOffPage]);
+
+  // Same (operationId, client): keeps scalar/enum/const raw DOM strings, keeps valid off-page >50 artifacts, evicts 404 & wrong media kind, retains non-404 error with unverifiedIds
+  const snap = {
+    operationId: 'demo.audio.analyze',
+    client: clientA,
+    values: {
+      audioId: audioOffPageValid,
+      refs: [audioInPage, imgOffPageValid, deleted404, transient500, wrongKindOffPage],
+      profile: 'full',
+      strict: '0',
+      fixedOff: '0',
+      flag: true,
+      buckets: '12',
+      note: 'keep me',
+      meta: '{"tag":"beta"}'
+    }
+  };
+  const reconciled = reconcilePluginFormSnapshot({
+    specs,
+    snapshot: snap,
+    operationId: 'demo.audio.analyze',
+    client: clientA,
+    artifacts: firstPage,
+    inspectedArtifacts: new Map([
+      [audioOffPageValid, { status: 'ok', meta: { artifactId: audioOffPageValid, kind: 'audio-import', mediaType: 'audio/mpeg', size: 800 } }],
+      [imgOffPageValid, { status: 'ok', meta: { artifactId: imgOffPageValid, kind: 'image-import', mediaType: 'image/png', size: 500, image: { width: 64, height: 64 } } }],
+      [deleted404, { status: 'not_found' }],
+      [transient500, { status: 'error' }],
+      [wrongKindOffPage, { status: 'ok', meta: { artifactId: wrongKindOffPage, kind: 'plugin-json', mediaType: 'application/json', size: 42 } }]
+    ])
+  });
+  assert.equal(reconciled.matched, true);
+  assert.equal(reconciled.values.audioId, audioOffPageValid);
+  assert.deepEqual(reconciled.values.refs, [audioInPage, imgOffPageValid, transient500]);
+  assert.equal(reconciled.values.profile, 'full');
+  assert.equal(reconciled.values.strict, '0');
+  assert.equal(reconciled.values.fixedOff, '0');
+  assert.equal(reconciled.values.flag, true);
+  assert.equal(reconciled.values.buckets, '12');
+  assert.equal(reconciled.values.note, 'keep me');
+  assert.equal(reconciled.values.meta, '{"tag":"beta"}');
+  assert.equal(reconciled.preservedArtifacts.audioId.length, 1);
+  assert.equal(reconciled.preservedArtifacts.audioId[0].artifactId, audioOffPageValid);
+  assert.equal(reconciled.preservedArtifacts.audioId[0].unverified, false);
+  assert.deepEqual(reconciled.preservedArtifacts.refs.map(item => [item.artifactId, item.unverified]), [
+    [imgOffPageValid, false],
+    [transient500, true]
+  ]);
+  assert.deepEqual(reconciled.evictedIds.sort(), [deleted404, wrongKindOffPage].sort());
+  assert.deepEqual(reconciled.unverifiedIds, [transient500]);
+
+  // Scalar audio field rejects wrong-media-kind artifact even when present on first page, and evicts confirmed 404
+  const wrongScalar = reconcilePluginFormSnapshot({
+    specs,
+    snapshot: { operationId: 'demo.audio.analyze', client: clientA, values: { audioId: wrongKindInPage } },
+    operationId: 'demo.audio.analyze',
+    client: clientA,
+    artifacts: firstPage
+  });
+  assert.equal(wrongScalar.values.audioId, '');
+  assert.deepEqual(wrongScalar.evictedIds, [wrongKindInPage]);
+
+  const missingScalar404 = reconcilePluginFormSnapshot({
+    specs,
+    snapshot: { operationId: 'demo.audio.analyze', client: clientA, values: { audioId: deleted404 } },
+    operationId: 'demo.audio.analyze',
+    client: clientA,
+    artifacts: firstPage,
+    inspectedArtifacts: { [deleted404]: { status: 'not_found' } }
+  });
+  assert.equal(missingScalar404.values.audioId, '');
+  assert.deepEqual(missingScalar404.evictedIds, [deleted404]);
+
+  // Cross-operation and cross-client snapshots MUST NOT apply!
+  assert.equal(reconcilePluginFormSnapshot({
+    specs, snapshot: snap, operationId: 'demo.other.op', client: clientA, artifacts: firstPage
+  }).matched, false);
+  assert.equal(reconcilePluginFormSnapshot({
+    specs, snapshot: snap, operationId: 'demo.audio.analyze', client: clientB, artifacts: firstPage
+  }).matched, false);
 }
 
 // 2. FlowView projection for new 0.3.3 recipes!
