@@ -115,6 +115,7 @@ const selected = catalog.selectOperations(['example.library.count']);
 - **封闭 JSON Schema**：支持 `type`、`title`、`description`、`properties`、`required`、`additionalProperties`（必须为 `false`）、`items`、`anyOf`、`enum`、`const`、数字上下界 / `multipleOf`、字符串长度 / `pattern` 与数组长度；不支持 `$ref`、默认值与隐式类型转换。
 - **执行、同步校验与 202 异步失败查回**：`createCorePluginHost().call()` 为本地直接调用；而通过工作台或 CLI 开启 `allowedOperations` 后，调用进入单根持久 runner，记录 `plugin.execute` 与请求 UUID，支持中断查回（详见[多图对照板](CONTACT_SHEET.md)）：
   - **同步 `400`（`IRIS_PLUGIN_INPUT_INVALID`）**：参数未通过 Schema 校验，或调用方有权读取的已声明来源作品不符合媒体类别/大小上限时，在入队前同步拒绝并返回可公开的字段名、Schema 界限及期望/实际媒体类别（不回显用户私有输入值，也不向受限连接泄露未授权或不存在作品的元信息）。
+  - **同步 `404`（`IRIS_API_NOT_FOUND`）** 对受限连接，新请求中任一声明来源不可见或不存在时，返回相同的错误，不创建 Operation，也不占用请求 Key。已受理的同 Key 同输入请求仍可按原授权查回。
   - **异步 `202` 与终态查回**：受理后返回 `202` 与 `operation.id`；调用方通过 `GET /api/v0/operations/:id` 或 `GET /api/v0/operations?key=<uuid>` 轮询至非 `queued`/`running` 终态。若终态为 `failed`，通过 `failureCode`（`dependency_unavailable` / `permission_denied` / `execution_failed`）判断公开原因；插件执行期抛出的底层异常与调用栈仅记录在本机服务端日志（`iris_local_api_error`），不透传给远端客户端。
 
 ## Provider 贡献

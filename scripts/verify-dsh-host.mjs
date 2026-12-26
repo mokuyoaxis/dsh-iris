@@ -683,6 +683,8 @@ try {
         const artifact = await runtime.run('execute', ({ dataRoot }) => createCoreArtifact(dataRoot,
           { bytes: source, mediaType: 'image/png', kind: 'workbench-fixture', metadata: {} }));
         ids.push(artifact.id);
+        // Let the local HTTP server and fetch process idle sockets during slow fixture writes.
+        await new Promise(resolve => setImmediate(resolve));
       }
       for (const [type, mediaType] of [['video', 'video/mp4'], ['audio', 'audio/wav'], ['text', 'text/plain']]) {
         await runtime.run('execute', ({ dataRoot }) => createCoreArtifact(dataRoot,

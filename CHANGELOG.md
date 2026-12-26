@@ -4,6 +4,13 @@
 
 ## [Unreleased]
 
+## [0.4.0-alpha.2] - 2026-12-26
+
+**Iris 0.4.0-alpha.2** 修复受限连接提交插件业务时的来源检查。详见[预发布说明](docs/releases/0.4.0-alpha.2.md)。
+
+- HTTP 与 MCP 对不可见和不存在的来源统一返回 `IRIS_API_NOT_FOUND`。新请求在入队前被拒绝，不产生操作记录，也不占用请求 Key。所有来源均可见时保留媒体类型与大小诊断。
+- 新增从真实 `0.3.10` 数据根升级及回退的回归测试。生产依赖、数据格式、插件契约版本和 DSH 兼容范围保持不变。
+
 ## [0.4.0-alpha.1] - 2026-12-24
 
 **Iris 0.4.0-alpha.1**（npm `alpha` 预发布，稳定版 `latest` 保持 `0.3.10`）在零新增生产依赖、零磁盘格式变更的前提下，接入 DSH `0.4.0-alpha.1` 的按任务辅助模型与多目录工作区隔离验证，并延续 `contractVersion: 0` 插件兼容窗口。详见[预发布说明](docs/releases/0.4.0-alpha.1.md)。
@@ -671,7 +678,8 @@ Iris 0.2.0 要求 Node.js ≥ 22.0.0，DSH 插件仅支持 `0.2.0-rc.2`；旧宿
 - 上传采用流式限额、临时 `.part` 文件和原子落盘，失败时会清理未完成文件。
 - 修改状态的路由拒绝明确的跨站请求，媒体文件继续使用随机能力令牌访问。
 
-[Unreleased]: https://github.com/mokuyoaxis/dsh-iris/compare/v0.4.0-alpha.1...HEAD
+[Unreleased]: https://github.com/mokuyoaxis/dsh-iris/compare/v0.4.0-alpha.2...HEAD
+[0.4.0-alpha.2]: https://github.com/mokuyoaxis/dsh-iris/compare/v0.4.0-alpha.1...v0.4.0-alpha.2
 [0.4.0-alpha.1]: https://github.com/mokuyoaxis/dsh-iris/compare/v0.3.10...v0.4.0-alpha.1
 [0.3.10]: https://github.com/mokuyoaxis/dsh-iris/compare/v0.3.9...v0.3.10
 [0.3.9]: https://github.com/mokuyoaxis/dsh-iris/compare/v0.3.8...v0.3.9

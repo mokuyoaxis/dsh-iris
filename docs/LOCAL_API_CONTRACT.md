@@ -44,7 +44,7 @@ Bearer、Host/Origin 与 CSP 是不同边界，不能相互替代。静态预览
 | 方法与路径 | 输入 | 语义 |
 |---|---|---|
 | `GET /plugin-operations/catalog` | `offset`、`limit=1..30` | 当前连接选择的业务、准确依赖、输入 Schema、available及现有图片；分页沿用作品库 offset/total，过滤不支持类型及超过8 MiB的图片，nextOffset用于继续读取 |
-| `POST /plugin-operations` | UUIDv4 `Idempotency-Key`，`{operationId,dependency,input}`，正文最多64 KiB | 202持久回执；同 Key 同输入读原记录，变更冲突。需要 execute和plugin_call，接受及Core命令处检查有效授权 |
+| `POST /plugin-operations` | UUIDv4 `Idempotency-Key`，`{operationId,dependency,input}`，正文最多64 KiB | 需要 execute 和 plugin_call。受理后返回 202，同 Key 同输入读原记录，变更冲突。对受限连接，新请求中任一声明来源不可见或不存在时统一返回 404 IRIS_API_NOT_FOUND，不创建操作或绑定 Key。可见来源的媒体类型或大小不符仍返回 400 |
 | `GET /plugin-operations` | `limit=1..30`、`cursor` | 按当前准确业务选择过滤后分页的持久历史；owner可读全部，不要求插件实现仍安装 |
 | `GET /operations/:id`、`GET /operations?key=…`、`POST /operations/:id/cancel` | 原 ID/UUID；cancel正文 `{}` | 复用原查询/接回/本地停止，按记录的准确依赖鉴权；新业务结果含Core确认的artifactIds |
 
