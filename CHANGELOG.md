@@ -4,6 +4,12 @@
 
 ## [Unreleased]
 
+## [0.4.0-beta.2] - 2026-12-27
+
+**Iris 0.4.0-beta.2**（npm `beta` 预发布，稳定版 `latest` 继续保持 `0.3.10`）扩充 DeepSeek Harness `0.4` 宿主兼容范围至 35 个准确版本，保持零运行时适配器改动、零新增生产依赖与零数据根迁移。详见[预发布说明](docs/releases/0.4.0-beta.2.md)与 [DSH 兼容矩阵](docs/DSH_COMPATIBILITY.md)。
+
+- 原生插件新增支持 DSH `0.4.0-rc.1`、`0.4.0-alpha.3` 和 `0.4.0-alpha.2`（宿主均要求 Node.js `^24.22.3 || >=26.13.1`），受支持的准确 DSH 版本从 32 个增至 35 个；同步更新 `package.json` / `package-lock.json` 安装声明、Host Doctor（`lib/dsh-compatibility.js`）、单测断言与 CI 宿主兼容矩阵（扩至 7 版宿主）。无需迁移数据。
+
 ## [0.4.0-beta.1] - 2026-12-26
 
 **Iris 0.4.0-beta.1**（npm `beta` 预发布，稳定版 `latest` 继续保持 `0.3.10`）正式进入 0.4 契约冻结期：零破坏性变更、零新增生产依赖、零数据根迁移，收口扩展业务表单体验、失败诊断边界、`0.4` 升级指南与 Beta 视觉横幅。详见[预发布说明](docs/releases/0.4.0-beta.1.md)与 [0.4 升级指南](docs/UPGRADING_0.4.md)。
@@ -687,7 +693,8 @@ Iris 0.2.0 要求 Node.js ≥ 22.0.0，DSH 插件仅支持 `0.2.0-rc.2`；旧宿
 - 上传采用流式限额、临时 `.part` 文件和原子落盘，失败时会清理未完成文件。
 - 修改状态的路由拒绝明确的跨站请求，媒体文件继续使用随机能力令牌访问。
 
-[Unreleased]: https://github.com/mokuyoaxis/dsh-iris/compare/v0.4.0-beta.1...HEAD
+[Unreleased]: https://github.com/mokuyoaxis/dsh-iris/compare/v0.4.0-beta.2...HEAD
+[0.4.0-beta.2]: https://github.com/mokuyoaxis/dsh-iris/compare/v0.4.0-beta.1...v0.4.0-beta.2
 [0.4.0-beta.1]: https://github.com/mokuyoaxis/dsh-iris/compare/v0.4.0-alpha.2...v0.4.0-beta.1
 [0.4.0-alpha.2]: https://github.com/mokuyoaxis/dsh-iris/compare/v0.4.0-alpha.1...v0.4.0-alpha.2
 [0.4.0-alpha.1]: https://github.com/mokuyoaxis/dsh-iris/compare/v0.3.10...v0.4.0-alpha.1
