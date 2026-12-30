@@ -548,7 +548,7 @@ const samplePng = await sharp({ create: { width: 8, height: 8, channels: 3, back
   );
 
   // 3c. On 0.4.0-alpha.1+ hosts, missing module MUST hard fail (fail-closed!).
-  for (const version of ['0.4.0-alpha.1', '0.4.0-alpha.2', '0.4.0-alpha.3', '0.4.0-rc.1', '0.4.0']) {
+  for (const version of ['0.4.0-alpha.1', '0.4.0-alpha.2', '0.4.0-alpha.3', '0.4.0-rc.1', '0.4.0-rc.2', '0.4.0', '0.4.1-alpha.1', '0.4.1']) {
     await assert.rejects(
       detectAuxiliaryModelCapability({
         dshVersion: version,

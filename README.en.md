@@ -4,9 +4,9 @@
 
 <h1 align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo/iris-0.4-beta-banner-dark.svg">
-    <source media="(prefers-color-scheme: light)" srcset="docs/assets/logo/iris-0.4-beta-banner.svg">
-    <img src="docs/assets/logo/iris-0.4-beta-banner.svg" width="760" alt="Iris 0.4.0-beta">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo/iris-0.4-banner-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/logo/iris-0.4-banner.svg">
+    <img src="docs/assets/logo/iris-0.4-banner.svg" width="760" alt="Iris 0.4">
   </picture>
 </h1>
 
@@ -24,9 +24,9 @@ Iris brings media model providers, creative workflows, and generated outputs int
 Built on a shared Core engine, Iris offers four entry points: a **standalone Web workbench**, a **generic MCP server**, a **headless CLI**, and a **native DSH plugin**. Core manages credentials, tasks, and artifacts, while you decide exactly which capabilities each client can access.
 
 > [!NOTE]
-> This documentation covers the stable **Iris 0.3.10** release ([release notes](docs/releases/0.3.10.md) · [scope & compatibility](docs/BETA_SCOPE.md) · [changelog](CHANGELOG.md)). If you are upgrading from an older release, read the [0.3 upgrade guide](docs/UPGRADING_0.3.md) first. The 0.4 series has entered Beta freeze on the separate npm `beta` channel—see the [Iris 0.4.0-beta.2 prerelease notes](docs/releases/0.4.0-beta.2.md) and [0.4 upgrade guide](docs/UPGRADING_0.4.md).
+> This documentation covers the stable **Iris 0.4.0** release ([release notes](docs/releases/0.4.0.md) · [scope & compatibility](docs/BETA_SCOPE.md) · [changelog](CHANGELOG.md)). Upgrading from `0.3.x`? Read the [0.4 upgrade guide](docs/UPGRADING_0.4.md) first (including the third-party plugin compatibility check); see the [0.3 upgrade guide](docs/UPGRADING_0.3.md) for older releases.
 
-Now verified across **32 exact DSH versions** (including `0.3.0-rc.2`–`rc.5` and `0.4.0-alpha.1`), with plugin result-card renderers, command-typed `core.execute`, and safe synchronous `400` diagnostics. [See the plugin contract](docs/PLUGINS.md).
+Verified across **37 exact DSH versions** (including `0.4.0-rc.2` and `0.4.1-alpha.1`), with DSH `0.4` per-task auxiliary models, `$DSH_HOME` multi-directory isolation, plugin renderers, auto-forms, and typed plugin commands. [See the plugin contract](docs/PLUGINS.md).
 
 | What you want to do | Recommended entry | Availability |
 |---|---|---|
@@ -59,7 +59,7 @@ The Iris workbench pairs a clean light interface with subtle iris accents, light
 
 ### Current entry-point coverage
 
-| Capability | DSH / standalone CLI (0.3.10) | Core Web / MCP (0.3.10) |
+| Capability | DSH / standalone CLI (0.4.0) | Core Web / MCP (0.4.0) |
 |---|---|---|
 | Image generation, import, editing, and selection | Available | Available (text-to-image requires a generation-enabled root; Web selection and opt-in MCP `iris_core_select_run`) |
 | Speech synthesis and transcription | Available | Available in v3 / v4 / v5 roots |
@@ -68,17 +68,17 @@ The Iris workbench pairs a clean light interface with subtle iris accents, light
 | Single-image vision, long-image OCR, visual grounding & media summary | Available | [Available in v5 roots](docs/VISION_FLOWS.md) (OCR enables conservative `boundary-overlap/v0` deduplication verified by a 4-POST live retest; Web supports interactive visual grounding EXIF overlays/cropping and video-frame summary creation) |
 | Local tools, gallery search, inbox/outbox & lineage | CLI / DSH available | Web provides a zero-cost Local Tools panel (EXIF crop, pixel diff heatmap, local `ffmpeg` audio-video muxing `media mux`, opt-in `--browser-executable` HTML render, host-owned plugin auto-forms), owner-only gallery search across pages in one or all categories by Run, Task or related Artifact ID, model reference, or workflow type, `--inbox-dir` import, inline `--outbox-dir` export, read-only lineage, and one-click Copy ID; MCP supports `local-media`, `html-render`, `inbox`, and `outbox` |
 | ComfyUI workflows and exposed parameters | Available with a configured workflow | Implemented (live GPU inference pending verification) |
-| Prompt editing & refinement (0.3.4) | [Available in DSH bubble](docs/PROMPT_OPTIMIZER.md) (zero-model local formatting, granular diff & per-change restore, direct-on-draft `directions-v1` direction/detail cards, explicit rewrite & prefix/suffix assembly) | Core Web image generate/edit drafts include a zero-cost local prompt editor (formatting, prefix/suffix assembly, per-change restore, aspect-ratio reminder); owners can opt into standalone text-model rewrite/suggestions via `--prompt-text-config` (not exposed over MCP) |
-| Contact-sheet plugin | Uses the Core plugin entry | Available when explicitly enabled (host auto-form and dedicated workbench page) |
+| Prompt editing & refinement (0.3.4 / 0.4.0) | [Available in DSH bubble](docs/PROMPT_OPTIMIZER.md) (zero-model local formatting, granular diff & per-change restore, direct-on-draft `directions-v1` direction/detail cards, explicit rewrite & prefix/suffix assembly; DSH `0.4.0+` binds the `iris-prompt-optimize` auxiliary model slot) | Core Web image generate/edit drafts include a zero-cost local prompt editor (formatting, prefix/suffix assembly, per-change restore, aspect-ratio reminder); owners can opt into standalone text-model rewrite/suggestions via `--prompt-text-config` (not exposed over MCP) |
+| Contact-sheet plugin | Uses the Core plugin entry | Available when explicitly enabled (host auto-form with refresh input retention, result-card renderer switching, and dedicated workbench page) |
 
 ## Quickstart
 
 ### Core workbench
 
-Initialize a **new private directory** for a fresh 0.3 workbench (older 0.2.x workspaces are not migrated automatically; existing 0.3.0–0.3.2 roots work as-is—back up before writing new 0.3.3 recipes):
+Initialize a **new private directory** for a fresh workbench (older 0.2.x workspaces are not migrated automatically; upgrading from `0.3.3`–`0.3.10` to `0.4.0` works in place with zero migration—see the [0.4 upgrade guide](docs/UPGRADING_0.4.md)):
 
 ```bash
-npm install @mokuyoaxis/dsh-iris@0.3.10
+npm install @mokuyoaxis/dsh-iris@0.4.0
 
 IRIS_PREVIEW="$HOME/.iris/preview"
 mkdir -p "$IRIS_PREVIEW"
@@ -105,16 +105,14 @@ See the [Core quickstart](docs/CORE_QUICKSTART.md) and [Agent Core guide](docs/A
 
 ### DSH plugin
 
-The `0.4.0-beta.2` prerelease (npm `beta` channel) also supports DSH `0.4.0-alpha.2`, `0.4.0-alpha.3`, and `0.4.0-rc.1` (35 exact versions total). The 32 versions below apply to stable Iris `0.3.10` (and `0.4.0-beta.1`).
-
-Verify that `dsh --version` matches one of the **32 verified versions** (including `0.3.0-alpha.1`, `0.3.0-rc.1`–`rc.5`, and `0.4.0-alpha.1`) in the [compatibility matrix](docs/DSH_COMPATIBILITY.md), with Node.js ≥22.1.0 (those newer hosts require `^24.22.3 || >=26.13.1` and DSH `0.2.2-*` requires ≥24.9.0) and `pnpm` on your PATH:
+Run `dsh --version` to verify your host matches one of the **37 verified versions** (`0.1.2-rc.1` through `0.4.0-rc.2` and `0.4.1-alpha.1`) in the [compatibility matrix](docs/DSH_COMPATIBILITY.md), with `pnpm` on your PATH and a matching Node.js version (Iris requires ≥22.1.0; DSH `0.2.2-*` requires ≥24.9.0, and DSH `0.3.0-*`, `0.4.0-*`, and `0.4.1-alpha.1` require `^24.22.3 || >=26.13.1`):
 
 ```bash
-dsh plugin --profile web add @mokuyoaxis/dsh-iris@0.3.10
+dsh plugin --profile web add @mokuyoaxis/dsh-iris@0.4.0
 dsh web
 ```
 
-Open **Settings → Iris Workbench** to reference an existing DSH API-key connection or add a media service and approve model uses. Native mode integrates directly with DSH routes, attachments, and lifecycle, exposing 17 Agent tools and the `🫧` prompt-refinement trigger next to the chat composer.
+Open **Settings → Iris Workbench** to reference an existing DSH API-key connection or add a media service and approve model uses. Native mode integrates directly with DSH routes, attachments, and lifecycle, exposing 17 Agent tools and the `🫧` prompt-refinement trigger next to the chat composer; on DSH `0.4.0+`, it also binds per-task auxiliary model slots while keeping Core state strictly isolated under `$DSH_HOME`.
 
 Once configured, try a minimal prompt:
 
@@ -130,7 +128,7 @@ See the [user guide](user_guide.md) for full details, or hand the [Agent quickst
 Install directly in any project without DSH:
 
 ```bash
-npm install @mokuyoaxis/dsh-iris@0.3.10
+npm install @mokuyoaxis/dsh-iris@0.4.0
 npx dsh-iris --help
 ```
 
@@ -175,7 +173,7 @@ Captured from an Android browser connected to DSH running inside Termux/PRoot De
 | Workbench & access | [Login](docs/WORKBENCH_LOGIN.md) · [Core Web](docs/LOCAL_WEB.md) · [MCP](docs/MCP.md) · [Core Skills](docs/CORE_SKILLS.md) |
 | Models & workflows | [Providers, pools & spectrum](docs/PROVIDER_SETTINGS.md) · [Prompt optimizer](docs/PROMPT_OPTIMIZER.md) · [Images / ComfyUI](docs/IMAGE_GENERATION.md) · [Video flows](docs/VIDEO_FLOWS.md) · [Speech / transcription](docs/AUDIO_FLOWS.md) · [Music](docs/MUSIC.md) · [Vision & OCR](docs/VISION_FLOWS.md) · [Task semantics](docs/TASK_SEMANTICS.md) |
 | Extensions | [Plugin contract](docs/PLUGINS.md) · [Startup](docs/PLUGIN_STARTUP.md) · [Panel & themes](docs/PANEL_EXTENSIONS.md) · [Contact sheet](docs/CONTACT_SHEET.md) |
-| Releases & internals | [0.4.0-beta.2 prerelease notes](docs/releases/0.4.0-beta.2.md) · [0.4.0-beta.1 prerelease notes](docs/releases/0.4.0-beta.1.md) · [0.4 upgrade guide](docs/UPGRADING_0.4.md) · [0.4.0-alpha.2 prerelease notes](docs/releases/0.4.0-alpha.2.md) · [0.4.0-alpha.1 prerelease notes](docs/releases/0.4.0-alpha.1.md) · [0.3.10 release notes](docs/releases/0.3.10.md) · [0.3.9 release notes](docs/releases/0.3.9.md) · [0.3.8 release notes](docs/releases/0.3.8.md) · [0.3.7 release notes](docs/releases/0.3.7.md) · [0.3.6 release notes](docs/releases/0.3.6.md) · [0.3.5 release notes](docs/releases/0.3.5.md) · [0.3.4 release notes](docs/releases/0.3.4.md) · [0.3.3 release notes](docs/releases/0.3.3.md) · [0.3.2 release notes](docs/releases/0.3.2.md) · [0.3.1 release notes](docs/releases/0.3.1.md) · [0.3.0 release notes](docs/releases/0.3.0.md) · [0.3 upgrade guide](docs/UPGRADING_0.3.md) · [0.2.7 history](docs/releases/0.2.7.md) · [CHANGELOG](CHANGELOG.md) · [ROADMAP](docs/ROADMAP.md) · [Architecture](docs/ARCHITECTURE.md) |
+| Releases & internals | [0.4.0 release notes](docs/releases/0.4.0.md) · [0.4 upgrade guide](docs/UPGRADING_0.4.md) · [0.4.0-beta.2 prerelease](docs/releases/0.4.0-beta.2.md) · [0.4.0-beta.1 prerelease](docs/releases/0.4.0-beta.1.md) · [0.4.0-alpha.2 prerelease](docs/releases/0.4.0-alpha.2.md) · [0.4.0-alpha.1 prerelease](docs/releases/0.4.0-alpha.1.md) · [0.3.10 release notes](docs/releases/0.3.10.md) · [0.3.9 release notes](docs/releases/0.3.9.md) · [0.3.8 release notes](docs/releases/0.3.8.md) · [0.3.7 release notes](docs/releases/0.3.7.md) · [0.3.6 release notes](docs/releases/0.3.6.md) · [0.3.5 release notes](docs/releases/0.3.5.md) · [0.3.4 release notes](docs/releases/0.3.4.md) · [0.3.3 release notes](docs/releases/0.3.3.md) · [0.3.2 release notes](docs/releases/0.3.2.md) · [0.3.1 release notes](docs/releases/0.3.1.md) · [0.3.0 release notes](docs/releases/0.3.0.md) · [0.3 upgrade guide](docs/UPGRADING_0.3.md) · [0.2.7 history](docs/releases/0.2.7.md) · [CHANGELOG](CHANGELOG.md) · [ROADMAP](docs/ROADMAP.md) · [Architecture](docs/ARCHITECTURE.md) |
 
 The DSH package includes [`iris-use`](.dsh/skills/iris-use/SKILL.md), [`iris-compose-media`](.dsh/skills/iris-compose-media/SKILL.md), and [`iris-verify-ui`](.dsh/skills/iris-verify-ui/SKILL.md).
 

@@ -8,12 +8,15 @@
 
 主题配色沿用 `lib/web/styles.css` 的工作台六色光谱（`#45317D`、`#6F69B8`、`#BB78AD`、`#E59B76`、`#ED9C91`、`#F0D09C`）与叶片青绿；深色版本提亮花瓣与字标以保证暗底对比度。下方原像素鸢尾配色继续适用于历史像素资产。
 
-## 0.4 预发布视觉横幅（Optical Studio）
+## 0.4 系列视觉横幅（Optical Studio）
 
-- **Beta 阶段横幅（当前预发布展示）**：[浅色版](iris-0.4-beta-banner.svg) / [深色版](iris-0.4-beta-banner-dark.svg)（`1000×216`），用于中英文 README（推荐宽度 `760px`）与 `0.4.0-beta.1` 预发布说明主横幅。采用「暗房合焦」阶段语言：闭合双锁点对焦环 + 38 面尺规多三角显影紫兰晶面鸢尾花 + 5 实 1 显影 6 通道棱镜光谱折射桥 + 3D 倒角像素立体 `IRIS` 字标 + 右上角实线胶囊 `0.4 · BETA`。
-- **Alpha 历史横幅（保留外链）**：[浅色版](iris-0.4-alpha-banner.svg) / [深色版](iris-0.4-alpha-banner-dark.svg)（`1000×216`），保留作为 `0.4.0-alpha.1` / `0.4.0-alpha.2` 历史发行说明的固定外链资产（不删除），0.3.x `iris-wordmark*.svg` 同样保留作为稳定版与紧凑场景资产。
+- **正式版三档横幅（`0.4.0` GA 起）**：
+  - **Studio（首页常驻）**：[浅色版](iris-0.4-banner.svg) / [深色版](iris-0.4-banner-dark.svg)（`1000×216`），用于中英文 README 主横幅（推荐宽度 `760px`），采用 38 面尺规多三角晶面鸢尾花 + 6 通道棱镜光谱折射桥 + 3D 倒角像素立体 `IRIS` 字标，去除预发布角标。
+  - **Spectrum（发行展示）**：[浅色版](iris-0.4-spectrum.svg) / [深色版](iris-0.4-spectrum-dark.svg)（`1000×216`），叠加 6 色柔和波浪底纹与星尘光点，用于 `0.4.0` 等重要正式版 GitHub Release 主视觉。
+  - **Air（透明轻底）**：[浅色版](iris-0.4-air.svg) / [深色版](iris-0.4-air-dark.svg)（`1000×172`），无外框透明底，便于嵌入文档页眉或轻量化场景。
+- **Beta / Alpha 历史横幅（保留外链）**：[Beta 浅色](iris-0.4-beta-banner.svg) / [Beta 深色](iris-0.4-beta-banner-dark.svg)、[Alpha 浅色](iris-0.4-alpha-banner.svg) / [Alpha 深色](iris-0.4-alpha-banner-dark.svg)（均 `1000×216`），完整保留作为 `0.4.0-alpha.1`–`0.4.0-beta.2` 历史发行说明的固定外链资产（不删除）；0.3.x `iris-wordmark*.svg` 同样保留作为历史与紧凑场景资产。
 - 配色严格限定在工作台官方 6 色鸢尾光谱（`#45317D`、`#6F69B8`、`#BB78AD`、`#E59B76`、`#ED9C91`、`#F0D09C`）及其明暗变体，不含额外绿/蓝色。
-- 复现与后续阶段：由零外部依赖脚本 `scripts/gen-brand-0.4.mjs` 确定性生成（`--stage alpha` / `--stage beta` / `--stage ga` / `--all`）。
+- 复现与生成：由零外部依赖脚本 `scripts/gen-brand-0.4.mjs` 确定性生成（`--stage alpha` / `--stage beta` / `--stage ga` / `--all`）。
 
 ## 11.28 纪念日特别版徽标（限定）
 
@@ -34,8 +37,11 @@
 
 | 文件 | 用途 |
 |---|---|
-| `iris-0.4-beta-banner.svg`（1000×216） | `0.4.0-beta` 预发布浅色底「暗房合焦」横幅：闭合双锁对焦环 + 38 面显影紫兰鸢尾花 + 6 通道棱镜折射 + 3D 倒角像素 `IRIS`，用于 README 与 Beta 预发布说明 |
-| `iris-0.4-beta-banner-dark.svg`（1000×216） | `0.4.0-beta` 预发布深色底「暗房合焦」横幅（适配 GitHub Dark Mode） |
+| `iris-0.4-banner.svg` / `-dark.svg`（1000×216） | `0.4` 正式版 Studio 主横幅（浅色/深色），用于中英文 README 首页常驻展示 |
+| `iris-0.4-spectrum.svg` / `-dark.svg`（1000×216） | `0.4` 正式版 Spectrum 发行横幅（浅色/深色），叠加光谱波浪与星尘光点，用于 GitHub Release 主视觉 |
+| `iris-0.4-air.svg` / `-dark.svg`（1000×172） | `0.4` 正式版 Air 透明轻底横幅（浅色/深色），适用于无卡片边框嵌入场景 |
+| `iris-0.4-beta-banner.svg`（1000×216） | `0.4.0-beta` 历史预发布浅色底「暗房合焦」横幅（保留供 `v0.4.0-beta.1` / `beta.2` 外链使用） |
+| `iris-0.4-beta-banner-dark.svg`（1000×216） | `0.4.0-beta` 历史预发布深色底「暗房合焦」横幅（适配 GitHub Dark Mode） |
 | `iris-0.4-alpha-banner.svg`（1000×216） | `0.4.0-alpha` 历史预发布浅色底光学蓝图横幅（保留供 `v0.4.0-alpha.1` / `alpha.2` 外链使用） |
 | `iris-0.4-alpha-banner-dark.svg`（1000×216） | `0.4.0-alpha` 历史预发布深色底光学蓝图横幅（适配 GitHub Dark Mode） |
 | `iris-wordmark.svg`（310×138） | 0.3.0 README 浅色底及通用回退主组合标志：矢量鸢尾徽记 + 定制 `Iris.` 路径字标，透明底，推荐宽度 `340px` |

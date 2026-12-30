@@ -4,6 +4,16 @@
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-30
+
+**Iris 0.4.0** 正式版整合 `0.4.0-alpha.1` 至 `0.4.0-beta.2` 的全部变化，并新增支持 DeepSeek Harness `0.4.0-rc.2`（上游 `latest`）与 `0.4.1-alpha.1`（合计 **37 个准确 DSH 版本**）。本版延续 `contractVersion: 0`，零新增生产依赖、零数据根迁移，支持从 `0.3.10` 就地升级与回退。详见[发行说明](docs/releases/0.4.0.md)与 [0.4 升级指南](docs/UPGRADING_0.4.md)。
+
+- **DSH 0.4 原生集成与 37 版宿主支持**：在 DSH `0.4.0+` 上自动绑定 `iris-prompt-optimize` 与 `iris-vision` 辅助模型槽位，新增零调用只读 Host Doctor `auxiliary-model` 检查项，并完成 `$DSH_HOME` 多目录工作区隔离验收；在 `0.4.0-beta.2` 的 35 版基础上新增支持 DSH `0.4.0-rc.2` 与 `0.4.1-alpha.1`（均要求 Node.js `^24.22.3 || >=26.13.1`，CI 宿主矩阵扩至 9 版）。DSH 会话工作区显式导出后置至 `0.4.1+`，继续保持 `--outbox-dir` 单一出件模型。
+- **受限连接来源统一返回 `404 IRIS_API_NOT_FOUND`**：受限 HTTP 与 MCP 连接调用插件业务时，只要任一声明来源不可见或不存在即在入队前拒绝，不创建操作也不占用 `Idempotency-Key`；全部来源可见时保留同步 `400` 校验诊断。
+- **扩展业务表单刷新保留有效输入**：「本地工具 → 扩展业务」在执行刷新、切换页签或重载目录时自动保留当前参数与有效作品选择（含首屏 50 条之外已选作品核验），切换业务、断连或重连时自动清空旧快照。
+- **插件契约收敛与 `0.4.0` 兼容门禁生效**：持久化 `failureCode` 维持三值枚举不变，明确失败诊断约定与 `/plugins`（第三方插件）和 `/client`（DSH 浏览器及 `import type`）的导出边界；内置对照板与模板已放宽至 `maxExclusive: '0.5.0'`，仍声明 `maxExclusive: '0.4.0'` 的第三方插件在 `0.4.0` 正式版上将被 `IRIS_PLUGIN_INCOMPATIBLE` 拒绝。
+- **`0.4` Optical Studio 正式版横幅**：新增深浅双色三档正式版横幅（`docs/assets/logo/iris-0.4-{air,banner,spectrum}{,-dark}.svg`），切换中英文 README 主视觉为正式版横幅，并保留历史 `alpha`/`beta`/`0.3.x` 资产。
+
 ## [0.4.0-beta.2] - 2026-12-27
 
 **Iris 0.4.0-beta.2**（npm `beta` 预发布，稳定版 `latest` 继续保持 `0.3.10`）扩充 DeepSeek Harness `0.4` 宿主兼容范围至 35 个准确版本，保持零运行时适配器改动、零新增生产依赖与零数据根迁移。详见[预发布说明](docs/releases/0.4.0-beta.2.md)与 [DSH 兼容矩阵](docs/DSH_COMPATIBILITY.md)。
@@ -693,7 +703,8 @@ Iris 0.2.0 要求 Node.js ≥ 22.0.0，DSH 插件仅支持 `0.2.0-rc.2`；旧宿
 - 上传采用流式限额、临时 `.part` 文件和原子落盘，失败时会清理未完成文件。
 - 修改状态的路由拒绝明确的跨站请求，媒体文件继续使用随机能力令牌访问。
 
-[Unreleased]: https://github.com/mokuyoaxis/dsh-iris/compare/v0.4.0-beta.2...HEAD
+[Unreleased]: https://github.com/mokuyoaxis/dsh-iris/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/mokuyoaxis/dsh-iris/compare/v0.3.10...v0.4.0
 [0.4.0-beta.2]: https://github.com/mokuyoaxis/dsh-iris/compare/v0.4.0-beta.1...v0.4.0-beta.2
 [0.4.0-beta.1]: https://github.com/mokuyoaxis/dsh-iris/compare/v0.4.0-alpha.2...v0.4.0-beta.1
 [0.4.0-alpha.2]: https://github.com/mokuyoaxis/dsh-iris/compare/v0.4.0-alpha.1...v0.4.0-alpha.2

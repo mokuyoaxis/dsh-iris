@@ -4,9 +4,9 @@
 
 <h1 align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo/iris-0.4-beta-banner-dark.svg">
-    <source media="(prefers-color-scheme: light)" srcset="docs/assets/logo/iris-0.4-beta-banner.svg">
-    <img src="docs/assets/logo/iris-0.4-beta-banner.svg" width="760" alt="Iris 0.4.0-beta">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo/iris-0.4-banner-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/logo/iris-0.4-banner.svg">
+    <img src="docs/assets/logo/iris-0.4-banner.svg" width="760" alt="Iris 0.4">
   </picture>
 </h1>
 
@@ -24,9 +24,9 @@ Iris 将媒体模型服务、创作流程与产物管理统一到一个本地工
 围绕同一套 Core 引擎，Iris 提供四种使用方式：**独立 Web 工作台**、**通用 MCP 服务**、**Headless CLI** 以及 **DSH 原生插件**。供应商凭据、任务状态与作品均由 Core 统一托管，客户端按你授予的权限获取能力。
 
 > [!NOTE]
-> 本文面向稳定版 **Iris 0.3.10**（[发行说明](docs/releases/0.3.10.md) · [支持范围](docs/BETA_SCOPE.md) · [变更记录](CHANGELOG.md)）。若从旧版本升级，请先阅读 [0.3 升级指南](docs/UPGRADING_0.3.md)。0.4 系列已进入 Beta 冻结期，使用独立的 npm `beta` 渠道，详见 [Iris 0.4.0-beta.2 预发布说明](docs/releases/0.4.0-beta.2.md) 与 [0.4 升级指南](docs/UPGRADING_0.4.md)。
+> 本文面向稳定版 **Iris 0.4.0**（[发行说明](docs/releases/0.4.0.md) · [支持范围](docs/BETA_SCOPE.md) · [变更记录](CHANGELOG.md)）。从 `0.3.x` 升级请先阅读 [0.4 升级指南](docs/UPGRADING_0.4.md)（含第三方插件兼容检查）；更早版本另见 [0.3 升级指南](docs/UPGRADING_0.3.md)。
 
-现已支持 **32 个经实测的准确 DSH 版本**（含 `0.3.0-rc.2`–`rc.5` 与 `0.4.0-alpha.1`），并补齐插件结果卡渲染器切换、严格 TypeScript 命令推导与安全 `400` 诊断。[查看插件契约](docs/PLUGINS.md)。
+现已支持 **37 个经实测的准确 DSH 版本**（含 `0.4.0-rc.2` 与 `0.4.1-alpha.1`），接入 DSH `0.4` 按任务辅助模型与 `$DSH_HOME` 多目录工作区隔离，并提供插件自定义渲染器、自动表单与严格 TypeScript 类型支持。[查看插件契约](docs/PLUGINS.md)。
 
 | 你想做什么 | 推荐入口 | 说明 |
 |---|---|---|
@@ -59,7 +59,7 @@ Iris 工作台采用明快简洁的界面与浅鸢尾配色，支持明暗主题
 
 ### 当前入口覆盖
 
-| 能力 | DSH / 独立 CLI（0.3.10） | Core Web / MCP（0.3.10） |
+| 能力 | DSH / 独立 CLI（0.4.0） | Core Web / MCP（0.4.0） |
 |---|---|---|
 | 图片生成、导入、编辑与选定 | 可用 | 可用（文生图需支持生成的执行根；支持 Web 与显式授权 MCP `iris_core_select_run` 选择作品） |
 | 语音合成、音频转写 | 可用 | v3 / v4 / v5 数据根可用 |
@@ -68,17 +68,17 @@ Iris 工作台采用明快简洁的界面与浅鸢尾配色，支持明暗主题
 | 单图看图、长图 OCR、视觉定位与多模态摘要 | 可用 | [v5 数据根可用](docs/VISION_FLOWS.md)（OCR 默认启用保守跨块边界去重 `boundary-overlap/v0` 并已完成 4 POST 真机复测；Web 支持视觉定位 EXIF 叠框/裁剪与视频抽帧摘要创建） |
 | 本地工具、作品检索、收件/出件与只读血缘 | CLI / DSH 可用 | 工作台提供零计费「本地工具」面板（EXIF 裁剪、双图热力图、`ffmpeg` 音视频合轨 `media mux`、显式 `--browser-executable` HTML 截图、宿主托管插件自动表单）、作品库支持在当前类别或「全部」中跨页查找流程、任务和关联作品 ID、模型标识及类型（仅工作台所有者）、`--inbox-dir` 导入、`--outbox-dir` 内联出件、只读血缘与一键复制 ID；MCP 支持 `local-media`、`html-render`、`inbox` 与 `outbox` |
 | ComfyUI 工作流与开放参数 | 可用（需配置受支持的工作流） | 已实现（真实 GPU 推理待独立验收） |
-| 提示词编辑与优化（0.3.4） | [DSH 泡泡可用](docs/PROMPT_OPTIMIZER.md)（零模型本地排版、逐处对照与单处恢复、原稿直提建议与 `directions-v1` 方向/细节卡、明确改写与前后缀组装） | Core Web 图片生图/改图草稿内置零费用本地编辑器（排版、前后缀组装、逐处恢复与画幅提醒）；所有者可通过 `--prompt-text-config` 显式启用独立文本模型改写与建议（MCP 暂不开放） |
-| 多图对照板插件 | 使用独立 Core 插件入口 | 显式启用后可用（支持工作台「扩展业务」自动表单与独立页面） |
+| 提示词编辑与优化（0.3.4 / 0.4.0） | [DSH 泡泡可用](docs/PROMPT_OPTIMIZER.md)（零模型本地排版、逐处对照与单处恢复、原稿直提建议与 `directions-v1` 方向/细节卡、明确改写与前后缀组装；DSH `0.4.0+` 自动绑定 `iris-prompt-optimize` 辅助模型槽位） | Core Web 图片生图/改图草稿内置零费用本地编辑器（排版、前后缀组装、逐处恢复与画幅提醒）；所有者可通过 `--prompt-text-config` 显式启用独立文本模型改写与建议（MCP 暂不开放） |
+| 多图对照板插件 | 使用独立 Core 插件入口 | 显式启用后可用（支持工作台「扩展业务」自动表单与刷新保留有效输入、结果卡渲染器切换及独立页面） |
 
 ## 快速开始
 
 ### Core 工作台
 
-为保证数据格式隔离，请为 0.3 工作台指定一个**新的私有目录**（已有旧工作区不会自动迁移；从 0.3.0–0.3.2 升级可直接沿用现有数据根，写入 0.3.3 新配方前请先备份）：
+为保证数据格式隔离，新部署请指定一个**新的私有目录**（0.2.x 旧工作区不会自动迁移；从 `0.3.3`–`0.3.10` 升级至 `0.4.0` 零迁移就地兼容，详见 [0.4 升级指南](docs/UPGRADING_0.4.md)）：
 
 ```bash
-npm install @mokuyoaxis/dsh-iris@0.3.10
+npm install @mokuyoaxis/dsh-iris@0.4.0
 
 IRIS_PREVIEW="$HOME/.iris/preview"
 mkdir -p "$IRIS_PREVIEW"
@@ -105,16 +105,14 @@ npx dsh-iris web serve \
 
 ### DSH 插件
 
-预发布版 `0.4.0-beta.2`（npm `beta` 渠道）另支持 DSH `0.4.0-alpha.2`、`0.4.0-alpha.3` 和 `0.4.0-rc.1`（共 35 个准确版本）。稳定版 Iris `0.3.10`（及 `0.4.0-beta.1`）适用以下 32 个版本：
-
-确认 `dsh --version` 属于[兼容矩阵](docs/DSH_COMPATIBILITY.md)中的 **32 个**受支持准确版本（含 `0.3.0-alpha.1`、`0.3.0-rc.1`–`rc.5` 与 `0.4.0-alpha.1`），且环境满足 Node.js ≥22.1.0（上述新版宿主要求 `^24.22.3 || >=26.13.1`，DSH `0.2.2-*` 要求 ≥24.9.0）与 `pnpm`：
+先运行 `dsh --version` 核对宿主属于[兼容矩阵](docs/DSH_COMPATIBILITY.md)中的 **37 个受支持准确版本**（覆盖 `0.1.2-rc.1` 至 `0.4.0-rc.2` 与 `0.4.1-alpha.1`），并确认已安装 `pnpm` 与对应版本的 Node.js（Iris 最低要求 ≥22.1.0；DSH `0.2.2-*` 要求 ≥24.9.0，`0.3.0-*`、`0.4.0-*` 与 `0.4.1-alpha.1` 要求 `^24.22.3 || >=26.13.1`）：
 
 ```bash
-dsh plugin --profile web add @mokuyoaxis/dsh-iris@0.3.10
+dsh plugin --profile web add @mokuyoaxis/dsh-iris@0.4.0
 dsh web
 ```
 
-在 DSH 的 **设置 → Iris 工作台** 中，可直接引用宿主已有的 API Key 连接，或单独添加媒体服务并确认模型用途。原生模式直接复用 DSH 的路由、附件与生命周期，提供 17 个 Agent 工具和输入框旁的 `🫧` 提示词优化入口。
+在 DSH 的 **设置 → Iris 工作台** 中，可直接引用宿主已有的 API Key 连接，或单独添加媒体服务并确认模型用途。原生模式直接复用 DSH 的路由、附件与生命周期，提供 17 个 Agent 工具和输入框旁的 `🫧` 提示词优化入口；在 DSH `0.4.0+` 上还会自动绑定按任务辅助模型槽位，并保持 Core 数据严格隔离在 `$DSH_HOME`。
 
 配置完成后，可以直接在对话中尝试以下最小指令：
 
@@ -130,7 +128,7 @@ dsh web
 无需 DSH，直接在任意项目中安装使用：
 
 ```bash
-npm install @mokuyoaxis/dsh-iris@0.3.10
+npm install @mokuyoaxis/dsh-iris@0.4.0
 npx dsh-iris --help
 ```
 
@@ -175,7 +173,7 @@ npx dsh-iris --help
 | 工作台与接入 | [工作台登录](docs/WORKBENCH_LOGIN.md) · [Core Web 参考](docs/LOCAL_WEB.md) · [MCP 指南](docs/MCP.md) · [Core Skills](docs/CORE_SKILLS.md) |
 | 模型与业务流程 | [模型服务与健康光谱](docs/PROVIDER_SETTINGS.md) · [提示词优化](docs/PROMPT_OPTIMIZER.md) · [图片与 ComfyUI](docs/IMAGE_GENERATION.md) · [视频流程](docs/VIDEO_FLOWS.md) · [语音与转写](docs/AUDIO_FLOWS.md) · [音乐生成](docs/MUSIC.md) · [视觉与 OCR](docs/VISION_FLOWS.md) · [任务语义](docs/TASK_SEMANTICS.md) |
 | 插件与扩展 | [插件契约](docs/PLUGINS.md) · [启动选择](docs/PLUGIN_STARTUP.md) · [Panel 与外观](docs/PANEL_EXTENSIONS.md) · [多图对照板](docs/CONTACT_SHEET.md) |
-| 版本与架构 | [0.4.0-beta.2 预发布说明](docs/releases/0.4.0-beta.2.md) · [0.4.0-beta.1 预发布说明](docs/releases/0.4.0-beta.1.md) · [0.4 升级指南](docs/UPGRADING_0.4.md) · [0.4.0-alpha.2 预发布说明](docs/releases/0.4.0-alpha.2.md) · [0.4.0-alpha.1 预发布说明](docs/releases/0.4.0-alpha.1.md) · [0.3.10 发行说明](docs/releases/0.3.10.md) · [0.3.9 发行说明](docs/releases/0.3.9.md) · [0.3.8 发行说明](docs/releases/0.3.8.md) · [0.3.7 发行说明](docs/releases/0.3.7.md) · [0.3.6 发行说明](docs/releases/0.3.6.md) · [0.3.5 发行说明](docs/releases/0.3.5.md) · [0.3.4 发行说明](docs/releases/0.3.4.md) · [0.3.3 发行说明](docs/releases/0.3.3.md) · [0.3.2 发行说明](docs/releases/0.3.2.md) · [0.3.1 发行说明](docs/releases/0.3.1.md) · [0.3.0 发行说明](docs/releases/0.3.0.md) · [0.3 升级指南](docs/UPGRADING_0.3.md) · [0.2.7 历史发行](docs/releases/0.2.7.md) · [CHANGELOG](CHANGELOG.md) · [ROADMAP](docs/ROADMAP.md) · [架构设计](docs/ARCHITECTURE.md) |
+| 版本与架构 | [0.4.0 发行说明](docs/releases/0.4.0.md) · [0.4 升级指南](docs/UPGRADING_0.4.md) · [0.4.0-beta.2 预发布](docs/releases/0.4.0-beta.2.md) · [0.4.0-beta.1 预发布](docs/releases/0.4.0-beta.1.md) · [0.4.0-alpha.2 预发布](docs/releases/0.4.0-alpha.2.md) · [0.4.0-alpha.1 预发布](docs/releases/0.4.0-alpha.1.md) · [0.3.10 发行说明](docs/releases/0.3.10.md) · [0.3.9 发行说明](docs/releases/0.3.9.md) · [0.3.8 发行说明](docs/releases/0.3.8.md) · [0.3.7 发行说明](docs/releases/0.3.7.md) · [0.3.6 发行说明](docs/releases/0.3.6.md) · [0.3.5 发行说明](docs/releases/0.3.5.md) · [0.3.4 发行说明](docs/releases/0.3.4.md) · [0.3.3 发行说明](docs/releases/0.3.3.md) · [0.3.2 发行说明](docs/releases/0.3.2.md) · [0.3.1 发行说明](docs/releases/0.3.1.md) · [0.3.0 发行说明](docs/releases/0.3.0.md) · [0.3 升级指南](docs/UPGRADING_0.3.md) · [0.2.7 历史发行](docs/releases/0.2.7.md) · [CHANGELOG](CHANGELOG.md) · [ROADMAP](docs/ROADMAP.md) · [架构设计](docs/ARCHITECTURE.md) |
 
 DSH 随包附带 [`iris-use`](.dsh/skills/iris-use/SKILL.md)、[`iris-compose-media`](.dsh/skills/iris-compose-media/SKILL.md) 与 [`iris-verify-ui`](.dsh/skills/iris-verify-ui/SKILL.md) 三项 Skill。
 
