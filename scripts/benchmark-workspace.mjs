@@ -86,9 +86,10 @@ async function seed() {
 
 // Application-level synchronous record reads, not physical disk I/O.
 async function measure(phase, fn, round) {
+  const physicalPrefix = fs.realpathSync.native(dataRoot) + path.sep, rawPrefix = dataRoot + path.sep;
   const read = fs.readFileSync, reads = { runs: 0, operations: 0, requests: 0, tasks: 0, manifests: 0, records: 0, objects: 0 };
   fs.readFileSync = (file, ...args) => {
-    if (typeof file === 'string' && file.startsWith(dataRoot + path.sep)) {
+    if (typeof file === 'string' && (file.startsWith(physicalPrefix) || file.startsWith(rawPrefix))) {
       const dir = path.basename(path.dirname(file));
       if (Object.hasOwn(reads, dir)) reads[dir]++;
     }

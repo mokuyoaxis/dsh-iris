@@ -146,7 +146,9 @@ try {
     const fiber = ctx.plugin(plugin, config);
     fibers.push(fiber);
     await fiber;
-    return fiber;
+    // Cordis 4.3.1-alpha.2+ resolves `await fiber` to the plugin return value rather than the fiber itself;
+    // returning a plain non-thenable handle keeps `.dispose()` working across Cordis 4.0–4.3.1-alpha.2+.
+    return { fiber, dispose: () => fiber.dispose() };
   };
   await mount(LocalAttachmentStore, { dshHome: process.env.DSH_HOME });
   // DSH 0.2.3+ SystemPrompt 声明注入 sessionProjections；0.3.0+ SessionProjectionRegistry 声明注入 sessionData。
@@ -1234,7 +1236,7 @@ try {
       const wsMount = async (plugin, cfg) => {
         const fiber = wsCtx.plugin(plugin, cfg);
         await fiber;
-        return fiber;
+        return { fiber, dispose: () => fiber.dispose() };
       };
       try {
         await wsMount(Storage, {});
@@ -1447,18 +1449,24 @@ try {
     const assembly = ctx.get('irisRuntime');
     unloadedAssembly = assembly;
     assert.equal(assembly.snapshot().state, 'open');
-    let release, operationSignal;
+    let release, operationSignal, unloading;
     const foreign = assembly.runHostOperation(signal => {
       operationSignal = signal; return new Promise(resolve => { release = resolve; });
     });
     let settled = false;
-    const unloading = Promise.resolve(irisFiber.dispose());
-    void unloading.then(() => { settled = true; });
-    await new Promise(resolve => setImmediate(resolve));
-    assert.equal(operationSignal.aborted, true);
-    assert.equal(settled, false, 'the real Fiber must await the owned runtime drain');
-    await assert.rejects(assembly.runHostOperation(() => {}), { code: 'IRIS_DSH_RUNTIME_CLOSED' });
-    release(); await foreign; await unloading;
+    try {
+      unloading = Promise.resolve(irisFiber.dispose());
+      void unloading.then(() => { settled = true; });
+      await new Promise(resolve => setImmediate(resolve));
+      assert.equal(operationSignal.aborted, true);
+      assert.equal(settled, false, 'the real Fiber must await the owned runtime drain');
+      await assert.rejects(assembly.runHostOperation(() => {}), { code: 'IRIS_DSH_RUNTIME_CLOSED' });
+      release(); await foreign; await unloading;
+    } finally {
+      release?.();
+      await foreign.catch(() => {});
+      await unloading?.catch(() => {});
+    }
     assert.equal(assembly.snapshot().state, 'closed');
     report.runtimeAssembly = { ownedService: true, foreignSignalAborted: true, unloadWaitedForDrain: true,
       closedRejectsNewOperations: true, writerReleased: true };

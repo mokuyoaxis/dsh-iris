@@ -92,9 +92,10 @@ try {
 
   const before = snapshot(), providerEvents = readFlowEvents(dataRoot);
   const { openSync, readFileSync } = fs;
+  const runDir = path.join(fs.realpathSync.native(dataRoot), 'flow-store', 'v0', 'runs');
   const runReads = [];
   fs.readFileSync = (file, ...args) => {
-    if (typeof file === 'string' && path.dirname(file) === path.join(dataRoot, 'flow-store/v0/runs')) runReads.push(path.basename(file));
+    if (typeof file === 'string' && path.dirname(file) === runDir) runReads.push(path.basename(file));
     return readFileSync(file, ...args);
   };
   try {
