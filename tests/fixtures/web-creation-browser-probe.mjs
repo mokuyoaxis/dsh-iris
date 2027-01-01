@@ -55,6 +55,22 @@ export async function verifyWebCreationBrowser({ out, cdp, evaluate, click, wait
       request.method === 'GET' && new URL(request.url).pathname === '/api/v0/runs'), 'history refresh requested');
     await wait(enabled, 'history refresh finished');
   }
+  async function duringHistoryRefresh(action) {
+    await wait(() => evaluate("!document.querySelector('#refresh').disabled"), 'refresh available');
+    // Hold only the recent list. The gallery may fetch its own filtered page.
+    await cdp('Fetch.enable', { patterns: [{ urlPattern: session.origin + '/api/v0/runs?limit=20', requestStage: 'Response' }] });
+    try {
+      await click('#refresh');
+      await wait(() => pausedResponses.length > 0, 'held recent list');
+      await action();
+      const start = report.requests.length;
+      await cdp('Fetch.continueRequest', { requestId: pausedResponses.shift() });
+      await wait(() => pausedResponses.length || evaluate("!document.querySelector('#refresh').disabled"), 'recent list or follow-up');
+      if (pausedResponses.length) await cdp('Fetch.continueRequest', { requestId: pausedResponses.shift() });
+      await wait(() => evaluate("!document.querySelector('#refresh').disabled"), 'recent list applied');
+      return report.requests.slice(start).filter(item => item.method === 'GET' && /^\/api\/v0\/runs\/run_[a-f0-9]{24}$/.test(new URL(item.url).pathname));
+    } finally { await cdp('Fetch.disable'); }
+  }
   async function promptField(id, text) {
     const expression = '(field => {field.value=' + JSON.stringify(text)
       + ';field.dispatchEvent(new Event("input",{bubbles:true}));})(document.getElementById(' + JSON.stringify(id) + '))';
@@ -111,9 +127,17 @@ export async function verifyWebCreationBrowser({ out, cdp, evaluate, click, wait
     await measure('creation-200-percent-layout'); await capture('creation-200-percent-layout');
     result.zoomCheck = '683 CSS px at deviceScaleFactor 2: equivalent layout width for 200% at 1366, not a browser zoom control test';
     await dimensions(1366, 900);
-    const start = posts().length; await click('#start-edit');
-    await evaluate("document.querySelector('#start-edit').click()");
-    await status('图片已就绪'); await wait(() => evaluate("!document.querySelector('#select-output').disabled"), 'selectable result');
+    const start = posts().length, beforeCreation = report.requests.length;
+    const reopened = await duringHistoryRefresh(async () => {
+      await click('#start-edit');
+      await evaluate("document.querySelector('#start-edit').click()");
+      await status('图片已就绪'); await wait(() => evaluate("!document.querySelector('#select-output').disabled"), 'selectable result');
+    });
+    await check('a write during refresh updates recent Runs and the overview without another click',
+      "document.querySelector('#history-count').textContent==='1'&&document.querySelectorAll('.history-item').length===1&&location.hash==='#'+document.querySelector('.history-item').dataset.runId&&document.querySelector('#overview-stats').textContent.includes('已保存流程1 个')");
+    assert.equal(report.requests.slice(beforeCreation).filter(item => item.method === 'GET' && new URL(item.url).pathname === '/api/v0/runs').length,
+      2, 'acceptance and completion during the old read require just one follow-up list');
+    assert.equal(reopened.length, 0, 'the follow-up must not reload the current detail');
     const id = await evaluate('location.hash.slice(1)');
     assert.equal(posts().length - start, 3, 'one explicit click makes one upload, one create and one continue');
     assert.equal(fixture.calls.submit.length, 1); assert.equal(listCoreTasks(root).total, 1); assert.equal(readAllOperations(root).length, 1);
@@ -131,7 +155,8 @@ export async function verifyWebCreationBrowser({ out, cdp, evaluate, click, wait
     await check('selection is confirmed by Core before download is enabled', "document.querySelector('#select-output').getAttribute('aria-pressed')==='true'&&!document.querySelector('#download').disabled");
     await click('#download');
     const selected = (await app.execute('flow.inspect', { run_id: id })).run.selection.artifactId;
-    const output = path.join(out, 'downloads', 'iris-' + selected + '.png'); await wait(() => fs.existsSync(output), 'creation original download');
+    const output = path.join(out, 'downloads', 'iris-' + selected + '.png');
+    await wait(() => fs.statSync(output, { throwIfNoEntry: false })?.size >= FLOW_RESULT.length, 'creation original download');
     assert.deepEqual(fs.readFileSync(output), FLOW_RESULT); result.checks.push('production download preserves the selected Artifact bytes');
     await capture('creation-selected');
     await click('#media-tab');
@@ -157,14 +182,22 @@ export async function verifyWebCreationBrowser({ out, cdp, evaluate, click, wait
     await click('#gallery-return');
     await check('conflict readback removes only the selection role and keeps the selected count',
       match + "==='匹配作品 · 本流程产出'&&document.querySelector('[data-filter=selected] span').textContent==='1'");
-    await click('.gallery-card'); await readyRun(id);
+    await evaluate(`(() => {
+      const input = document.querySelector('#gallery-search');
+      input.value = '${id}';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    })()`);
+    await click('#gallery-open');
+    await wait(() => evaluate("document.body.dataset.page==='studio'"), 'direct open switches to the studio');
+    await readyRun(id);
     await cdp('Fetch.enable', { patterns: [{ urlPattern: session.origin + '/api/v0/runs/' + id + '/selection', requestStage: 'Response' }] });
     await click('#select-output'); await wait(() => pausedResponses.length > 0, 'held committed selection');
     await cdp('Fetch.failRequest', { requestId: pausedResponses.shift(), errorReason: 'ConnectionClosed' }); await cdp('Fetch.disable');
     await wait(() => evaluate("document.querySelector('#select-output').getAttribute('aria-pressed')==='true'&&document.querySelector('#selection-feedback').textContent.includes('已核对当前选择')"), 'lost choice GET recovery');
     result.checks.push('lost selection response reads current choice instead of replaying POST');
     await click('#gallery-return');
-    await check('lost response recovery restores the selection role once', match + "==='匹配作品 · 本流程产出、已选用'");
+    await check('direct return restores the selection role once after lost response recovery',
+      match + "==='匹配作品 · 本流程产出、已选用'&&document.activeElement.id==='gallery-search'");
     await click('.gallery-card'); await readyRun(id);
     const beforeReload = posts().length; await login({ keepHash: true }); await readyRun(id);
     await check('direct run after reload has no gallery origin', "document.querySelector('#gallery-return').hidden");
@@ -226,6 +259,23 @@ export async function verifyWebCreationBrowser({ out, cdp, evaluate, click, wait
     await click('[data-run-id="' + waitingRuns[0] + '"]'); await readyRun(waitingRuns[0]);
     await wait(() => evaluate("!document.querySelector('#start-edit').disabled"), 'first unstarted Run actionable');
     const beforeRunSwitch = posts().length;
+    const lateDetails = await duringHistoryRefresh(() => click('#media-tab'));
+    await check('a late recent list leaves the gallery open', "document.body.dataset.page==='gallery'&&!document.querySelector('#gallery-panel').hidden");
+    assert.equal(lateDetails.length, 0, 'leaving the studio prevents a stale detail request');
+    await click('#studio-tab');
+    const returned = await duringHistoryRefresh(async () => { await click('#overview-tab'); await click('#studio-tab'); });
+    assert.equal(returned.length, 0, 'returning to the studio does not revive the old refresh');
+    const switched = await duringHistoryRefresh(async () => {
+      await click('[data-run-id="' + waitingRuns[1] + '"]'); await readyRun(waitingRuns[1]);
+    });
+    assert.equal(switched.length, 0, 'selecting a different Run prevents a redundant detail request');
+    await readyRun(waitingRuns[1]);
+    const stayed = await duringHistoryRefresh(() => click('#studio-tab'));
+    assert.deepEqual(stayed.map(item => new URL(item.url).pathname), ['/api/v0/runs/' + waitingRuns[1]],
+      'staying in the studio still refreshes the selected Run once');
+    await click('[data-run-id="' + waitingRuns[0] + '"]'); await readyRun(waitingRuns[0]);
+    assert.equal(posts().length, beforeRunSwitch);
+    result.checks.push('late refresh respects page changes and Run selection while a current refresh reloads once'); save();
     await cdp('Fetch.enable', { patterns: [{ urlPattern: session.origin + '/api/v0/runs/' + waitingRuns[1], requestStage: 'Response' }] });
     await click('[data-run-id="' + waitingRuns[1] + '"]'); await wait(() => pausedResponses.length > 0, 'held requested Run');
     result.loadingInspection = { previousRun: waitingRuns[0], requestedRun: waitingRuns[1],

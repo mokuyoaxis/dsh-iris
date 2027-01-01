@@ -1,4 +1,4 @@
-# 通用 MCP 接入与能力选择（0.3.3）
+# 通用 MCP 接入与能力选择（0.4.101）
 
 通过 Iris 的通用 MCP 接口，任何支持 **stdio** 或 **Streamable HTTP** 的客户端都可以安全共用同一个 [Core 服务](CORE_SERVICE.md)。
 
@@ -75,10 +75,10 @@ node bin/dsh-iris.js api serve --data-root /absolute/new-core \
 
 ## 选择能力和工具
 
-运行 `node bin/dsh-iris.js mcp capabilities` 可查看当前版本支持的所有分组与工具。可用媒体分组受数据根版本控制（`v5` 根包含此前全部已接入能力）：
+安装后运行 `npx dsh-iris mcp capabilities` 查看内置分组和工具。在源码仓库中可运行 `node bin/dsh-iris.js mcp capabilities`。Iris 0.4.101 提供 16 个内置分组，其中 12 个对应持久流程，另外 4 个用于本地工具和文件交接。客户端实际可用的工具取决于执行根版本、服务开关和[连接授权](CORE_CONNECTIONS.md#身份与授权)。
 
-- `image-edit`：图片导入、固定编辑流程、原图与结果读取。
-- `image-generate`：独立文生图创建（含可选的 ComfyUI `workflowParameters` 标量参数）。
+- `image-edit`（v1+ 根）支持图片导入、固定编辑流程、原图与结果读取。
+- `image-generate`（v2+ 根）支持独立文生图创建（含可选的 ComfyUI `workflowParameters` 标量参数）。
 - `tts` / `transcribe` / `music`（需 v3+ 根）：[语音合成与音频转写](AUDIO_FLOWS.md)及[持久音乐生成](MUSIC.md)，支持音频块返回（`iris_core_audio`）、音乐候选查询（`iris_core_music_models`）、严格单次提交的音乐创建（`iris_core_create_music`，可选 `retriedFromRunId`）与纯文本转写结果读取。
 - `video-generate` / `video-i2v` / `video-s2v`（需 v4+ 根）：[文生视频、图生视频与数字人视频](VIDEO_FLOWS.md)，三个独立授权分组分别开放 `iris_core_create_video`、`iris_core_create_video_i2v` 与 `iris_core_create_video_s2v`，共用 `iris_core_video_models`（支持 `mode` 过滤）并通过标准 MCP `resource_link` 与 `resources/read` 读取 MP4/WebM（≤32 MiB）。
 - `vision` / `ocr`（需 v5 根）：[单图看图问答与长图分块 OCR](VISION_FLOWS.md)，保存问题/预算并在执行后读取文本与 JSON 报告（各限 1 MiB）。
@@ -88,7 +88,8 @@ node bin/dsh-iris.js api serve --data-root /absolute/new-core \
 - `inbox`（需启动 Core 时显式传入 `--inbox-dir <根外只读目录>`）：通过 `iris_core_inbox` 列出收件目录顶层符合格式的图片（≤20 MiB）与音频（v3+ 根，≤20 MiB），再用 `iris_core_import_inbox_file` 按文件名与稳定 UUID 直接入库为持久 Core Artifact，免除 LLM 参数传几 MB Base64；只读访问且拒绝子目录、隐藏文件、符号链接及与私有目录重叠的配置。
 - `html-render`（需启动 Core 时显式传入 `--browser-executable <Chromium 绝对路径>`，可选 `--browser-no-sandbox`；任意 Core 根可用，零外部计费）：通过 `iris_core_render_html` 在无网络、无脚本的沙箱 CSP 环境下将自包含 HTML/SVG（≤1 MiB）渲染为持久 Core PNG Artifact，可用 `iris_core_image` 读回，或与 `local-media`（裁剪/像素 diff）、`vision`/`vision-locate` 串联进行视觉自检；默认关闭且绝不自动扫描宿主浏览器。
 - `outbox`（0.3.2）将已授权读取的 Core Artifact 写入所有者配置的目录。见[受控作品出件](#受控作品出件032)。
-- `none`：关闭媒体流程工具，仅保留连接状态查询。
+
+使用 `--capabilities none` 可清空内置分组。未选插件业务、未额外过滤工具时，只保留连接控制工具。
 
 **精细过滤**：通过 `--tools` 可进一步指定工具子集（`--tools none` 注册零工具）；通过 `--scopes` 组合 `read,create,execute,stop` 控制读写与执行权。服务端会在每次调用时校验连接授权，未授权的请求无法通过参数拼接绕过。
 
@@ -149,7 +150,7 @@ node bin/dsh-iris.js mcp config \
 
 调用 `iris_core_export_outbox` 时传入 `{ key, artifactId, name }`。可从 Run 先读取选定作品 ID，也可直接使用已保存的裁图、热力图、帧或截图 ID。`name` 是与作品媒体类型匹配的顶层文件名。回执包含文件名、作品 ID、媒体类型、字节数及 SHA-256。整个操作由 Core 本地完成。
 
-断线后用同一个 UUID、作品 ID 和文件名接回原回执。`IRIS_OUTBOX_FILE_EXISTS` 表示已有同名项，须为新出件选新名字和 UUID。`IRIS_OUTBOX_UNCONFIRMED` 表示原落盘归属待核对，保留原 UUID 并请所有者在 Core 宿主核对文件。部署目录需支持同目录硬链接发布。具体错误码和进程中断接回见[出件路由](LOCAL_API_CONTRACT.md#受控出件032)。
+断线后用同一个 UUID、作品 ID 和文件名接回原回执。`IRIS_OUTBOX_FILE_EXISTS` 表示已有同名项，须为新出件选新名字和 UUID。`IRIS_OUTBOX_UNCONFIRMED` 表示原落盘归属待核对，保留原 UUID 并请所有者在 Core 宿主核对文件。部署目录需支持同目录硬链接发布。具体错误码和进程中断接回见[出件路由](LOCAL_API_CONTRACT.md#受控出件032--033)。
 
 ## 功能覆盖矩阵
 

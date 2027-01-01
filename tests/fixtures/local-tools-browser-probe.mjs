@@ -6,6 +6,7 @@ import { createApplicationRuntime } from '../../lib/application-runtime.js';
 import { createCoreArtifact } from '../../lib/core-artifact-store.js';
 import { readCoreArtifactBytes } from '../../lib/core-artifacts.js';
 import { writeLocalApiTokenFile } from '../../lib/local-api.js';
+import { AUDIO_WAV } from './audio-flow-fixture.mjs';
 import { FLOW_MODEL, FLOW_SOURCE, imageFlowFixture } from './image-flow-fixture.mjs';
 
 export async function verifyLocalToolsBrowser({ out, executable, noSandbox, cdp, evaluate, click, wait, chooseToken, readyRun,
@@ -285,4 +286,254 @@ export async function verifyLocalToolsBrowser({ out, executable, noSandbox, cdp,
   await click('[data-local-tool-tab="html"]');
   assert.equal(await evaluate("!document.querySelector('#tool-html-unavailable').hidden&&document.querySelector('#tool-html-unavailable').textContent.includes('只读模式')&&document.querySelector('#tool-html-form').hidden"), true);
   mark('read-only mode keeps EXIF preview and lineage available while hiding all write actions');
+
+  // Phase 4: overview inbox actions must preserve an unrelated studio draft.
+  const inboxDir = path.join(out, 'crop-inbox'), outboxDir = path.join(out, 'crop-outbox');
+  for (const dir of [inboxDir, outboxDir]) fs.mkdirSync(dir, { mode: 0o700 });
+  fs.writeFileSync(path.join(inboxDir, 'sample.png'), FLOW_SOURCE);
+  fs.writeFileSync(path.join(inboxDir, 'audio.wav'), AUDIO_WAV);
+  await sharp({ create: { width: 80, height: 50, channels: 3, background: '#215877' } }).png().toFile(path.join(inboxDir, 'second.png'));
+  session = await restart(root, { allowLocalWrites: true, inboxDir, outboxDir });
+  await login(session, 'inbox-crop');
+  const importRoute = '/api/v0/inbox/import', exportRoute = '/api/v0/outbox/export';
+  const imports = () => postCount(importRoute), initial = imports();
+  const create = '[data-overview-inbox-import="second.png"]', cropShortcut = '[data-overview-inbox-crop="second.png"]';
+  const idle = "document.querySelector('[data-overview-inbox-import]')?.disabled===false";
+  const confirmOpen = "document.querySelector('#inbox-replace').open";
+  const paired = () => evalFn(() => document.querySelector('[data-creation-mode="video-s2v"]').ariaPressed === 'true'
+    && document.querySelector('#file-name').textContent.includes('sample.png')
+    && document.querySelector('#audio-file-name').textContent.includes('audio.wav')
+    && document.querySelector('#video-resolution').value === '720p');
+  await click('#studio-tab');
+  await click('#new-run');
+  await click('#overview-tab');
+  await waitFor('inbox actions ready', idle);
+  assert.equal(await evaluate("!!document.querySelector('[data-overview-inbox-crop=\"audio.wav\"]')"), false);
+  // Replay the WebKit sequence observed on a gap. The compatibility click
+  // changes both pointer type and target, with no intervening pointerdown.
+  const displacedClick = selector => evalFn(selector => {
+    const button = document.querySelector(selector), gap = button.parentElement;
+    const rect = button.getBoundingClientRect();
+    for (const type of ['pointerdown', 'pointerup']) {
+      gap.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerType: 'touch', pointerId: 2,
+        isPrimary: true, clientX: rect.right + 2, clientY: rect.top + 10 }));
+    }
+    return button.dispatchEvent(new PointerEvent('click', { bubbles: true, cancelable: true,
+      pointerType: 'mouse', pointerId: 1, detail: 1, clientX: rect.right - 2, clientY: rect.top + 6 }));
+  }, selector);
+  assert.equal(await displacedClick(create), false);
+  assert.equal(imports(), initial);
+  assert.equal(await evaluate('document.body.dataset.page'), 'overview');
+  mark('a touch in the blank draft gap retargeted as a mouse click does not import');
+  await click('[data-overview-inbox-import="sample.png"]');
+  await waitFor('direct import on blank draft', idle + "&&document.body.dataset.page==='studio'&&document.querySelector('#input-preview').naturalWidth===48");
+  assert.equal(imports(), initial + 1);
+  await click('[data-creation-mode="video-s2v"]');
+  await click('#inbox-picker > summary');
+  const picker = '#inbox-picker-list [data-inbox-name="audio.wav"] button';
+  await waitFor('audio available', 'document.querySelector(' + JSON.stringify(picker) + ')?.disabled===false');
+  await click(picker);
+  await waitFor('audio selected', idle + "&&!document.querySelector('#inbox-picker').open");
+  await fields({ '#video-resolution': '720p' });
+  assert(await paired());
+  assert.equal(imports(), initial + 2);
+  mark('blank draft imports directly, studio picker pairs audio with the first frame, audio has no crop shortcut');
+
+  await click('#overview-tab');
+  await cdp('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
+  await cdp('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+  const actionBounds = (first, second) => evalFn(async (first, second) => {
+    const button = document.querySelector(first);
+    button.scrollIntoView({ block: 'center', behavior: 'instant' });
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const a = button.getBoundingClientRect(), b = document.querySelector(second).getBoundingClientRect();
+    const y = a.top + a.height / 2;
+    if (b.left <= a.right || document.elementFromPoint((a.right + b.left) / 2, y).closest('button')) throw Error('Expected a gap between actions');
+    return { left: a.right, right: b.left, center: a.left + a.width / 2, y };
+  }, first, second);
+  const touch = async (x, y, end = 'touchEnd', moveTo) => {
+    await cdp('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+    if (moveTo) await cdp('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: moveTo, y }] });
+    await cdp('Input.dispatchTouchEvent', { type: end, touchPoints: [] });
+    await evalFn(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true)))));
+  };
+  const row = await actionBounds(create, cropShortcut);
+  for (const x of [row.left + 2, (row.left + row.right) / 2, row.right - 2]) {
+    await touch(x, row.y);
+    assert.equal(await evaluate(confirmOpen), false);
+    assert.equal(imports(), initial + 2);
+    assert(await paired());
+  }
+  await touch(row.center, row.y);
+  await waitFor('intentional tap opens replacement', confirmOpen);
+  const buttons = await actionBounds('#inbox-keep', '#inbox-confirm');
+  assert.equal(await displacedClick('#inbox-keep'), false);
+  assert(await evaluate(confirmOpen));
+  await touch(buttons.left + 2, buttons.y);
+  await touch((buttons.left + buttons.right) / 2, buttons.y);
+  await touch(buttons.right - 2, buttons.y);
+  await touch(buttons.right + 2, buttons.y, 'touchEnd', buttons.right - 2);
+  await touch(buttons.right + 12, buttons.y, 'touchCancel');
+  assert.equal(imports(), initial + 2);
+  assert(await paired());
+  mark('both inbox gaps, sliding out and cancelling a touch do not replace the draft or start a write');
+  await waitFor('safe default focus', confirmOpen + "&&document.activeElement.id==='inbox-keep'");
+  assert.match(await evaluate("document.querySelector('#inbox-replace-detail').textContent"), /second.png.*修改图片.*首帧图片.*驱动音频.*自定义设置/);
+  await capture('inbox-replace-390');
+  for (const [key, code] of [['Enter', 13], ['Escape', 27]]) {
+    if (key === 'Escape') await click(create);
+    for (const type of ['keyDown', 'keyUp']) await cdp('Input.dispatchKeyEvent', { type, key, code: key, windowsVirtualKeyCode: code, text: key === 'Enter' && type === 'keyDown' ? '\r' : '' });
+    await waitFor('keep draft with ' + key, '!' + confirmOpen);
+    assert(await paired());
+    assert.equal(imports(), initial + 2);
+  }
+  await click(create);
+  await click('#inbox-keep');
+  await waitFor('mouse keeps draft', '!' + confirmOpen);
+  await cdp('Emulation.setTouchEmulationEnabled', { enabled: false });
+  await dimensions(1366, 900);
+  assert(await paired());
+  assert.equal(imports(), initial + 2);
+  mark('touch near the creation button, default Enter, Escape and keep leave both inputs intact without an import');
+
+  await click(cropShortcut);
+  await waitFor('direct crop', idle + "&&document.body.dataset.page==='tools'&&document.querySelector('#tool-crop-image').naturalWidth===80");
+  assert(await paired());
+  assert.equal(imports(), initial + 3);
+  await fields({ '#tool-crop-width': '31' });
+  await click('#overview-tab');
+  // Decline the native crop confirmation without changing the harness policy for unexpected dialogs.
+  const warning = await evalFn(() => {
+    const original = window.confirm;
+    let message;
+    try {
+      window.confirm = text => { message = text; return false; };
+      document.querySelector('[data-overview-inbox-crop="sample.png"]').click();
+    } finally { window.confirm = original; }
+    return message;
+  });
+  assert.match(warning, /未保存的裁剪选区/);
+  assert.equal(await evaluate("document.querySelector('#tool-crop-width').value"), '31');
+  assert.equal(imports(), initial + 3);
+  mark('direct crop retains both studio inputs and cancelling a second crop keeps the unsaved selection');
+
+  await cdp('Fetch.enable', { patterns: [responsePattern(session, importRoute)] });
+  await click(create);
+  await click('#inbox-confirm');
+  await wait(() => pausedResponses.length, 'held confirmed import');
+  await click('#studio-tab');
+  await fields({ '#video-resolution': '1080p' });
+  await click('#overview-tab');
+  await cdp('Fetch.continueRequest', { requestId: pausedResponses.shift() });
+  await cdp('Fetch.disable');
+  await waitFor('late import disclosed', idle + "&&document.querySelector('#overview-import-status').textContent.includes('已保留当前草稿')");
+  assert.equal(await evaluate("document.body.dataset.page==='overview'&&document.querySelector('#video-resolution').value==='1080p'"), true);
+  assert.equal(imports(), initial + 4);
+  await click(create);
+  await click('#inbox-confirm');
+  await waitFor('explicit replacement', idle + "&&document.body.dataset.page==='studio'&&document.querySelector('#input-preview').naturalWidth===80&&document.querySelector('[data-creation-mode=edit]').ariaPressed==='true'");
+  assert.equal(imports(), initial + 5);
+  mark('confirmed late response cannot overwrite edits after leaving and returning, explicit replacement imports once');
+
+  await click('#tools-tab');
+  await click('#tool-crop-submit');
+  await waitFor('saved crop', "document.querySelector('#tool-crop-result-image').naturalWidth===31&&!document.querySelector('#tool-crop-submit').disabled");
+  const form = '#tool-crop-outbox ', submit = form + '[data-outbox-submit]';
+  const exported = path.join(outboxDir, 'output.png'), exportsBefore = postCount(exportRoute);
+  await click(form + '[data-outbox-trigger]');
+  await fields({ [form + 'input']: 'output.png' });
+  await cdp('Fetch.enable', { patterns: [responsePattern(session, exportRoute)] });
+  await click(submit);
+  await wait(() => pausedResponses.length, 'held export after write');
+  const saved = fs.readFileSync(exported), stat = fs.statSync(exported, { bigint: true });
+  await cdp('Fetch.failRequest', { requestId: pausedResponses.shift(), errorReason: 'Failed' });
+  await cdp('Fetch.disable');
+  await waitFor('recover lost export', "document.querySelector('#tool-crop-outbox [data-outbox-submit]').textContent.includes('原 UUID')");
+  await click('#overview-tab');
+  await click('[data-overview-inbox-crop="sample.png"]');
+  await waitFor('pending export prevents crop replacement', "document.querySelector('#overview-import-status').classList.contains('error')");
+  assert.equal(imports(), initial + 5);
+  await click('#tools-tab');
+  await click(submit);
+  await waitFor('export replay confirmed', "document.querySelector('#tool-crop-outbox [role=status]').textContent.includes('已安全落盘')");
+  assert.equal(postCount(exportRoute), exportsBefore + 2);
+  assert.deepEqual(fs.readdirSync(outboxDir), ['output.png']);
+  assert.deepEqual(fs.readFileSync(exported), saved);
+  const after = fs.statSync(exported, { bigint: true });
+  assert.equal(after.ino, stat.ino);
+  assert.equal(after.mtimeNs, stat.mtimeNs);
+  mark('lost export response blocks changing the source until replay, without duplicating or rewriting the PNG');
+
+  // Phase 5: a delayed studio import may update only the chosen source of the same draft.
+  const pickImage = '#inbox-picker-list [data-inbox-name="second.png"] button';
+  const pickerStatus = "document.querySelector('#inbox-picker-status').textContent";
+  async function holdImage() {
+    await click('#studio-tab');
+    await click('#new-run');
+    await click('[data-creation-mode="edit"]');
+    await fields({ '#edit-prompt': 'before import' });
+    if (!await evaluate("document.querySelector('#inbox-picker').open")) await click('#inbox-picker > summary');
+    await waitFor('image picker ready', "!document.querySelector('#inbox-refresh').disabled&&!document.querySelector('#inbox-picker-list [data-inbox-name=\"audio.wav\"]')&&" +
+      'document.querySelector(' + JSON.stringify(pickImage) + ')?.disabled===false');
+    await cdp('Fetch.enable', { patterns: [responsePattern(session, importRoute)] });
+    await click(pickImage);
+    await wait(() => pausedResponses.length, 'held studio picker response');
+  }
+  async function resumeImage(selected) {
+    await cdp('Fetch.continueRequest', { requestId: pausedResponses.shift() });
+    await cdp('Fetch.disable');
+    await waitFor('receipt for imported image', idle + '&&' + pickerStatus + ".includes('artifact_')&&" +
+      pickerStatus + ".includes('" + (selected ? '已选用' : '未更改当前草稿') + "')");
+  }
+  await holdImage();
+  await fields({ '#edit-prompt': 'keep this edit', '#edit-size': '800x600' });
+  await resumeImage(true);
+  await waitFor('image ready with live edits', "document.querySelector('#input-preview').naturalWidth===80&&document.querySelector('#edit-prompt').value==='keep this edit'&&document.querySelector('#edit-size').value==='800x600'");
+  assert.equal(imports(), initial + 6);
+  mark('a pending studio import updates the image without reverting prompt or size edits');
+
+  await holdImage();
+  await click('#new-run');
+  await click('[data-creation-mode="tts"]');
+  await fields({ '#edit-prompt': 'new speech draft' });
+  await resumeImage(false);
+  assert(await evaluate("document.querySelector('[data-creation-mode=tts]').ariaPressed==='true'&&document.querySelector('#edit-prompt').value==='new speech draft'&&document.querySelector('#input-preview').hidden"));
+  for (const back of [false, true]) {
+    await holdImage();
+    await click('#overview-tab');
+    if (back) await click('#studio-tab');
+    await resumeImage(false);
+    assert.equal(await evaluate('document.body.dataset.page'), back ? 'studio' : 'overview');
+    assert(await evaluate("document.querySelector('#edit-prompt').value==='before import'&&document.querySelector('#input-preview').hidden"));
+  }
+  assert.equal(imports(), initial + 9);
+  mark('late picker responses respect a new draft, navigation and returning to the same page');
+  // The preview can fail after import. Keep the saved ID and accept the paired audio.
+  await click('#new-run');
+  await click('[data-creation-mode="video-s2v"]');
+  if (!await evaluate("document.querySelector('#inbox-picker').open")) await click('#inbox-picker > summary');
+  await waitFor('both media available', "!document.querySelector('#inbox-refresh').disabled && " +
+    'document.querySelector(' + JSON.stringify(picker) + ')?.disabled===false');
+  await cdp('Fetch.enable', { patterns: [responsePattern(session, artifactContent('*'))] });
+  await click(pickImage);
+  await wait(() => pausedResponses.length, 'held inbox preview');
+  await waitFor('preview does not block another selection', idle + "&&!document.querySelector('#inbox-image-note').hidden" +
+    "&&!document.querySelector('#creation-help').textContent.includes('正在导入')");
+  const savedId = (await evaluate(pickerStatus)).match(/artifact_[a-f0-9]{24}/)[0];
+  await click('#inbox-picker > summary');
+  await click(picker);
+  await waitFor('audio while first frame is pending', idle + "&&!document.querySelector('#audio-input-preview').hidden");
+  assert.equal(imports(), initial + 11);
+  await cdp('Fetch.fulfillRequest', { requestId: pausedResponses.shift(), responseCode: 200,
+    responseHeaders: [{ name: 'Content-Type', value: 'image/png' }], body: Buffer.from('broken image').toString('base64') });
+  await cdp('Fetch.disable');
+  await waitFor('image decode error offers read-only retry', "!document.querySelector('#inbox-image-reload').hidden");
+  await click('#inbox-image-reload');
+  await waitFor('saved first frame and audio ready', "document.querySelector('#input-preview').naturalWidth===80" +
+    "&&document.querySelector('#draft-preview').naturalWidth===80&&!document.querySelector('#audio-input-preview').hidden");
+  assert.equal(imports(), initial + 11);
+  assert.equal(report.requests.filter(r => r.method === 'GET' && new URL(r.url).pathname === artifactContent(savedId)).length, 2);
+  mark('a pending first frame allows audio import and a broken preview retries the original GET without another write');
+  await click('#disconnect');
+  await waitFor('picker receipt cleared on disconnect', "!" + pickerStatus + "&&!document.body.classList.contains('connected')");
 }

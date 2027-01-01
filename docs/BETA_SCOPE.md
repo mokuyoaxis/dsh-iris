@@ -1,6 +1,6 @@
-# Iris 0.4.0 范围与兼容约定
+# Iris 0.4.101 范围与兼容约定
 
-本文汇总 **Iris 0.4.0** 的功能范围、数据边界与兼容性约定（[0.4.0 发行说明](releases/0.4.0.md) · [0.4 升级指南](UPGRADING_0.4.md)）。历史 0.3.x 发行细节见 [0.3.10 发行说明](releases/0.3.10.md)、[0.3.9 发行说明](releases/0.3.9.md)、[0.3.8 发行说明](releases/0.3.8.md)、[0.3.7 发行说明](releases/0.3.7.md)、[0.3.6 发行说明](releases/0.3.6.md)、[0.3.5 发行说明](releases/0.3.5.md)、[0.3.4 发行说明](releases/0.3.4.md)、[0.3.3 发行说明](releases/0.3.3.md) 和 [0.3.2 发行说明](releases/0.3.2.md)，0.2/0.3 历史升级与回滚条件见 [0.3 升级指南](UPGRADING_0.3.md)。
+本文汇总 **Iris 0.4.101** 的功能范围、数据边界与兼容性约定（[0.4.101 发行说明](releases/0.4.101.md) · [0.4 升级指南](UPGRADING_0.4.md)）。历史 0.3.x 发行细节见 [0.3.10 发行说明](releases/0.3.10.md)、[0.3.9 发行说明](releases/0.3.9.md)、[0.3.8 发行说明](releases/0.3.8.md)、[0.3.7 发行说明](releases/0.3.7.md)、[0.3.6 发行说明](releases/0.3.6.md)、[0.3.5 发行说明](releases/0.3.5.md)、[0.3.4 发行说明](releases/0.3.4.md)、[0.3.3 发行说明](releases/0.3.3.md) 和 [0.3.2 发行说明](releases/0.3.2.md)，0.2/0.3 历史升级与回滚条件见 [0.3 升级指南](UPGRADING_0.3.md)。
 
 ## 功能范围与边界
 
@@ -17,7 +17,7 @@
 | **执行与恢复** | 单根单写者租约、持久 Run/Task/Attempt/Operation、有界媒体调度、原 UUID 恢复（含 `video-s2v` 双源恢复）、`run_operations` 分页、`waitMs` 有界只读等待与本地停止 | 默认串行执行；`unknown` 受理或交付失败绝不自动重提；本地停止不代表远端停费 |
 | **MCP 连接** | stdio 与 Streamable HTTP、8 种客户端预设、按功能/工具/scope 授权、配置导出与自检 | 不自动安装或扫描客户端；不聚合第三方 MCP 服务；旧冻结 12 工具连接清单不自动扩权 |
 | **插件与 Panel** | 5 类贡献（Provider 含 `supportsVideoMode`、多模态业务含 `artifactInputTypes`/`artifact.lineage`、页面、设置、预览器）、宿主托管自动表单（支持结果卡渲染器切换与刷新保留有效输入）、共享工作台上下文、支持整套 Panel 替换 | 插件属于受信任代码（非沙箱/市场）；页面挂载不自动授予业务执行或 MCP 权限；受限连接插件来源不可见/不存在统一返回 `404 IRIS_API_NOT_FOUND`；持久化 `failureCode` 枚举冻结为 3 项，底层异常留在本机日志而不透传远端 |
-| **DSH 原生插件** | `0.4.0` 兼容 [37 个经实测的准确 DSH 版本](DSH_COMPATIBILITY.md)（覆盖 `0.1.2-rc.1` 至 `0.4.0-rc.2` 与 `0.4.1-alpha.1`），支持 DSH `0.4` 按任务辅助模型槽位与 `$DSH_HOME` 多目录工作区隔离（历史 `0.3.10` 兼容 32 版） | Iris 最低 Node ≥22.1.0，DSH 0.2.2 要求 ≥24.9.0，`0.3.0-alpha.1`、`0.3.0-rc.1`–`rc.5`、`0.4.0-alpha.1`–`alpha.3`、`0.4.0-rc.1`–`rc.2` 与 `0.4.1-alpha.1` 要求 `^24.22.3 \|\| >=26.13.1`。`0.2.3-alpha.*` 暂未纳入；DSH 会话工作区显式导出已后置至 `0.4.1+` |
+| **DSH 原生插件** | `0.4.101` 兼容 [37 个经实测的准确 DSH 版本](DSH_COMPATIBILITY.md)（覆盖 `0.1.2-rc.1` 至 `0.4.0-rc.2` 与 `0.4.1-alpha.1`），支持 DSH `0.4` 按任务辅助模型槽位与 `$DSH_HOME` 多目录工作区隔离（历史 `0.3.10` 兼容 32 版） | Iris 最低 Node ≥22.1.0，DSH 0.2.2 要求 ≥24.9.0，`0.3.0-alpha.1`、`0.3.0-rc.1`–`rc.5`、`0.4.0-alpha.1`–`alpha.3`、`0.4.0-rc.1`–`rc.2` 与 `0.4.1-alpha.1` 要求 `^24.22.3 \|\| >=26.13.1`。`0.2.3-alpha.*` 暂未纳入；DSH 会话工作区显式导出仍待[后续评估](ROADMAP.md#04x-计划) |
 
 相关详细文档：[从零启动](CORE_QUICKSTART.md) · [模型服务](PROVIDER_SETTINGS.md) · [网络工作台](NETWORK_WORKBENCH.md) · [媒体调度](MEDIA_SCHEDULING.md) · [MCP 指南](MCP.md) · [插件开发](PLUGIN_DEVELOPMENT.md)。
 

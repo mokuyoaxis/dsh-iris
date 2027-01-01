@@ -180,7 +180,13 @@ export async function verifyLocateBrowser({ out, cdp, evaluate, click, wait, cho
   assert.equal(await evalFn(() => document.querySelector('#locate-crop-button').disabled
     && document.querySelector('#locate-crop-image').hidden
     && document.querySelector('#locate-crop-feedback').textContent.includes('已保存，预览读取失败')), true);
+  // The existing run and overlay still match while the refreshed list is in flight.
+  const beforeRefresh = report.requests.length;
   await click('#refresh');
+  await wait(() => report.requests.slice(beforeRefresh).some(request =>
+    request.method === 'GET' && new URL(request.url).pathname === '/api/v0/runs/' + rotated.run.id
+  ), 'refresh requests the same locate run');
+  await wait(() => evaluate("!document.querySelector('#refresh').disabled"), 'locate refresh finished');
   await readyRun(rotated.run.id);
   await overlayReady();
   await wait(() => evaluate("!document.querySelector('#locate-crop-reload').hidden"), 'refresh retains the saved crop receipt');

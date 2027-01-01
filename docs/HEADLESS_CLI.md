@@ -1,4 +1,4 @@
-# Headless CLI（0.4.0）
+# Headless CLI（0.4.101）
 
 `dsh-iris` CLI 支持在完全脱离 DSH 宿主的环境下运行，通过显式传入 `--data-root`（物理数据根绝对路径）与私有 `--provider-config`，完成本地媒体处理、多模态生成、视觉分析、任务恢复与数据维护。
 
@@ -7,14 +7,14 @@
 
 ## 安装与入口
 
-以下安装命令适用于 0.4.0 发布后。发布前请使用源码或本地候选归档。
+以下安装命令适用于 0.4.101 发布后。发布前请使用源码或本地候选归档。
 
 ```bash
-npm install @mokuyoaxis/dsh-iris@0.4.0
+npm install @mokuyoaxis/dsh-iris@0.4.101
 npx dsh-iris --help
 ```
 
-项目内安装 `@mokuyoaxis/dsh-iris@0.4.0` 时，`dsh-iris` 不会自动加入全局 `PATH`，因此以下示例统一使用 `npx dsh-iris ...`；从已执行 `npm ci` 的源码仓库直接运行时，将 `npx dsh-iris` 替换为 `node bin/dsh-iris.js`。要求 **Node.js ≥22.1.0**（若从旧版升级，请先阅读 [0.4 升级指南](UPGRADING_0.4.md) 或 [0.3 升级指南](UPGRADING_0.3.md)）。
+项目内安装 `@mokuyoaxis/dsh-iris@0.4.101` 时，`dsh-iris` 不会自动加入全局 `PATH`，因此以下示例统一使用 `npx dsh-iris ...`；从已执行 `npm ci` 的源码仓库直接运行时，将 `npx dsh-iris` 替换为 `node bin/dsh-iris.js`。要求 **Node.js ≥22.1.0**（若从旧版升级，请先阅读 [0.4 升级指南](UPGRADING_0.4.md) 或 [0.3 升级指南](UPGRADING_0.3.md)）。
 
 ## 配置查询、网络与离线诊断
 

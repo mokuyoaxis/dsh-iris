@@ -18,7 +18,7 @@ export async function verifyV033Browser({ out, cdp, evaluate, click, wait, choos
   const result = report.v033 = { status: 'running', checks: [], actualPaidCalls: 0 };
   const check = async (name, expression) => { assert.equal(await evaluate(expression), true, name); result.checks.push(name); save(); };
   const field = (selector, value) => evaluate(`(()=>{const n=document.querySelector(${JSON.stringify(selector)});n.value=${JSON.stringify(value)};n.dispatchEvent(new Event('input',{bubbles:true}));n.dispatchEvent(new Event('change',{bubbles:true}));})()`);
-  const status = title => wait(() => evaluate(`document.querySelector('#viewer').getAttribute('aria-busy')==='false'&&!document.querySelector('#run-view').hidden&&document.querySelector('#status-title').textContent===${JSON.stringify(title)}`), title);
+  const status = title => wait(() => evaluate(`document.body.dataset.page==='studio'&&document.querySelector('#viewer').getAttribute('aria-busy')==='false'&&!document.querySelector('#run-view').hidden&&document.querySelector('#status-title').textContent===${JSON.stringify(title)}`), title);
 
   let musicCalls = 0, musicMode = '502';
   const musicServer = http.createServer(async (req, res) => {
@@ -243,6 +243,44 @@ export async function verifyV033Browser({ out, cdp, evaluate, click, wait, choos
     }
     await check('each image card describes the matching source', `[...${cards}].every(n=>n.getAttribute('aria-description')==='匹配作品 · 用作来源')`);
     const listRequests = () => report.requests.filter(item => new URL(item.url).pathname === '/api/v0/runs').length;
+    const details = id => report.requests.filter(item => new URL(item.url).pathname === '/api/v0/runs/' + id).length;
+    const directStart = report.requests.length, beforeDirect = listRequests(), beforeDetail = details(failedRunId);
+    const pasted = ' ' + failedRunId.toUpperCase() + ' ';
+    const searchInput = "document.querySelector('#gallery-search')";
+    await evaluate(`(() => {
+      const input = ${searchInput};
+      for (const value of ['${failedRunId.slice(0, -1)}', '${pasted}']) {
+        input.value = value;
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+    })()`);
+    await evaluate(`${searchInput}.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',isComposing:true}))`);
+    await dimensions(320, 844);
+    await measure('gallery-open-run-320');
+    await dimensions(390, 844);
+    await measure('gallery-open-run-390');
+    await evaluate('new Promise(resolve=>setTimeout(resolve,250))');
+    await check('a complete ID offers both actions and leaves the current list intact',
+      `${galleryIdle}&&${cards}.length===60&&!document.querySelector('#gallery-run-actions').hidden`);
+    assert.equal(listRequests(), beforeDirect);
+    assert.equal(details(failedRunId), beforeDetail, 'IME confirmation must not open a Run');
+    await click('#gallery-open');
+    await status('需要核对原任务');
+    await check('direct ID opens the exact original across filters, not its retry', `location.hash==='#${failedRunId}'`);
+    assert.equal(details(failedRunId), beforeDetail + 1);
+    await click('#gallery-return');
+    await check('direct return restores the input, pages and original filter without a removal notice',
+      `document.activeElement===${searchInput}&&${searchInput}.value==='${pasted}'&&${cards}.length===60&&!${more}.hidden&&${labels}.length===60
+      &&document.querySelector('[data-filter=unselected]').getAttribute('aria-pressed')==='true'&&!${feedback}.includes('已移除')`);
+    const missing = 'run_' + '0'.repeat(24);
+    await field('#gallery-search', missing);
+    await click('#gallery-open');
+    await wait(() => evaluate("document.querySelector('#gallery-run-status').textContent.includes('IRIS_API_NOT_FOUND')"), 'missing ID feedback');
+    await check('missing ID stays editable in the gallery', `document.activeElement===${searchInput}&&${searchInput}.value==='${missing}'&&${cards}.length===60`);
+    assert.equal(details(missing), 1);
+    assert.equal(listRequests(), beforeDirect, 'input, direct read, return and missing ID must not list Runs');
+    assert(report.requests.slice(directStart).every(item => item.method === 'GET'));
+    await field('#gallery-search', image.id);
     const editCard = '[data-gallery-run="' + edit.id + '"]';
     await click(editCard);
     await status('图片已就绪');
@@ -264,6 +302,17 @@ export async function verifyV033Browser({ out, cdp, evaluate, click, wait, choos
     assert.deepEqual(await evaluate(`[...${cards}].map(n=>n.dataset.galleryRun)`), imageIds.filter(id => id !== edit.id));
     await click('[data-filter="all"]');
     await wait(() => evaluate(`${galleryIdle}&&${cards}.length===20`), 'reset to the first page');
+    await field('#gallery-search', edit.id);
+    await click('#gallery-open');
+    await status('已选择原图');
+    await click('#select-output');
+    await status('已选择结果');
+    await wait(() => evaluate("document.querySelector('#selection-feedback').textContent.includes('选择已保存')"), 'off-page selection saved');
+    await click('#gallery-return');
+    await wait(() => evaluate(`${galleryIdle}&&${feedback}.includes('已重新读取')`), 'off-page selection refreshes the original result set');
+    await check('off-page selection keeps accurate counts and focus',
+      `document.activeElement===${searchInput}&&${cards}.length===20&&document.querySelector('[data-filter=selected] span').textContent==='1'`);
+    await field('#gallery-search', image.id);
     // Send a real cursor from another category to exercise server rejection.
     await evaluate(`(() => {
       const original = window.fetch;
@@ -318,6 +367,25 @@ export async function verifyV033Browser({ out, cdp, evaluate, click, wait, choos
     await click('#gallery-more');
     await wait(() => evaluate(`${galleryIdle}&&${cards}.length===40&&!${more}.hidden`), 'search loads its second page');
 
+    const beforeRelated = listRequests(), beforeEnter = details(failedRunId);
+    await field('#gallery-search', failedRunId);
+    await click('#gallery-related');
+    await wait(() => evaluate(`${galleryIdle}&&${cards}.length===2`), 'explicit related Run search');
+    assert.deepEqual(new Set(await evaluate(`[...${cards}].map(n=>n.dataset.galleryRun)`)), new Set([failedRunId, musicId]));
+    await capture('gallery-run-actions-390');
+    assert.equal(listRequests(), beforeRelated + 1);
+    await evaluate(`${searchInput}.focus()`);
+    await cdp('Input.dispatchKeyEvent', { ...enter, type: 'keyDown', text: '\r' });
+    await cdp('Input.dispatchKeyEvent', { ...enter, type: 'keyUp' });
+    await status('需要核对原任务');
+    await click('#media-tab');
+    await check('Enter opens the original and returns to related results', `document.activeElement===${searchInput}&&${cards}.length===2`);
+    assert.equal(details(failedRunId), beforeEnter + 1);
+    assert.equal(listRequests(), beforeRelated + 1);
+    await field('#gallery-search', failedRunId.slice(0, -1));
+    await wait(() => evaluate(`${galleryIdle}&&document.querySelector('#gallery-run-actions').hidden&&${cards}.length===2`), 'partial IDs use ordinary search');
+    assert.equal(listRequests(), beforeRelated + 2);
+
     // Hold an old response past the browser's abort to exercise the gallery's own response isolation.
     await evaluate(`(() => {
       const fetchPage=window.fetch;
@@ -335,11 +403,39 @@ export async function verifyV033Browser({ out, cdp, evaluate, click, wait, choos
     await field('#gallery-search', 'obsolete-query-xyz');
     await wait(() => evaluate("typeof window.finishObsoleteSearch==='function'"), 'old query is in flight');
     await check('a new search hides pagination from the previous query', `${more}.hidden&&${cards}.length===0`);
+    await field('#gallery-search', failedRunId);
+    await check('a complete ID aborts an obsolete search and clears busy', `window.obsoleteSearchSignal.aborted&&${galleryIdle}`);
+    const beforeNoPage = listRequests();
+    await click('#gallery-open');
+    await status('需要核对原任务');
+    await click('#gallery-return');
+    await check('return after an interrupted search does not apply the ID or show stale results',
+      `${galleryIdle}&&document.activeElement===${searchInput}&&${feedback}===''&&document.querySelector('#gallery-empty').hidden`);
+    assert.equal(listRequests(), beforeNoPage);
     await field('#gallery-search', artifactSearch);
     await wait(() => evaluate(`${galleryIdle}&&${cards}.length===1&&${feedback}==='找到 1 个流程'`), 'search finds an older run by its output artifact');
-    await check('superseded gallery search is aborted', 'window.obsoleteSearchSignal.aborted');
     await evaluate(`(async()=>{window.finishObsoleteSearch(); await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));})()`);
     await check('late search response cannot replace the current results', `${cards}.length===1&&${labels}[0].innerText==='匹配作品 · 本流程产出'&&${feedback}==='找到 1 个流程'&&${more}.hidden`);
+    // Return a real detail after the user has edited the input. An ignored
+    // fetch abort must not navigate away from the newer choice.
+    await evaluate(`(() => {
+      const original = window.fetch;
+      window.fetch = async (url, options) => {
+        if (new URL(url, location.origin).pathname !== '/api/v0/runs/${musicId}') return original(url, options);
+        window.fetch = original;
+        window.oldDetailSignal = options.signal;
+        const response = await original(url, { ...options, signal: undefined });
+        return new Promise(resolve => { window.finishOldDetail = () => resolve(response); });
+      };
+    })()`);
+    await field('#gallery-search', musicId);
+    await click('#gallery-open');
+    await wait(() => evaluate("typeof window.finishOldDetail==='function'"), 'held detail response');
+    await field('#gallery-search', failedRunId);
+    await evaluate(`(async()=>{window.finishOldDetail(); await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));})()`);
+    await check('superseded detail cannot open the wrong Run', `window.oldDetailSignal.aborted&&${galleryIdle}
+      &&document.body.dataset.page==='gallery'&&${searchInput}.value==='${failedRunId}'&&!document.querySelector('#gallery-open').disabled`);
+    await field('#gallery-search', artifactSearch);
     assert.equal(musicCalls, 2, 'gallery search must never call the music provider');
     await measure('v035-gallery-search-mobile');
     await click('#gallery-grid .gallery-card button');
@@ -361,6 +457,19 @@ export async function verifyV033Browser({ out, cdp, evaluate, click, wait, choos
     await wait(() => evaluate("!document.querySelector('#audio-output-result').hidden&&document.querySelector('#output-audio').src.startsWith('blob:')"), 'music audio preview loaded');
     await click('#run-lineage > summary');
     await wait(() => evaluate(`document.querySelector('#run-lineage-body').textContent.includes(${JSON.stringify(failedRunId)})&&document.querySelector('#run-lineage-body').textContent.includes('重试自')`), 'music retried-from lineage displayed');
+    const lineageRequests = () => report.requests.filter(item => new URL(item.url).pathname.endsWith('/lineage')).length;
+    const beforeRevisit = { list: listRequests(), lineage: lineageRequests(), detail: details(musicId) };
+    await click('#gallery-return');
+    await field('#gallery-search', musicId);
+    await click('#gallery-open');
+    await status('音乐已就绪');
+    await check('reopening the same ID leaves expensive lineage reads opt-in', "!document.querySelector('#run-lineage').open");
+    assert.equal(lineageRequests(), beforeRevisit.lineage);
+    assert.equal(listRequests(), beforeRevisit.list);
+    assert.equal(details(musicId), beforeRevisit.detail + 1);
+    await click('#run-lineage > summary');
+    await wait(() => evaluate(`document.querySelector('#run-lineage-body').textContent.includes('${failedRunId}')`), 'lineage still loads on demand');
+    assert.equal(lineageRequests(), beforeRevisit.lineage + 1);
     // Verify Copy ID buttons rendered in Run Details & Lineage
     await click('#run-details > summary');
     await check('run details and lineage provide one-click Copy ID controls', "document.querySelectorAll('#run-facts .copy-id-button').length>=2&&document.querySelectorAll('#run-lineage-body .copy-id-button').length>=1");

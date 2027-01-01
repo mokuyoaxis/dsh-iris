@@ -1,4 +1,4 @@
-# Core 连接与能力握手 v0（0.3 beta）
+# Core 连接与能力握手 v0（Iris 0.4.101）
 
 该契约服务于 [Core 执行服务与 harness 桥](CORE_SERVICE.md)，不是公开 JavaScript SDK。连接配置均为显式根外私有 JSON，不扫描宿主账号、配置或进程。
 
@@ -10,14 +10,20 @@
 |---|---|
 | adapterId | 适配实现，如 `iris.mcp`、`iris.dsh-service` |
 | harnessKind | 获授权的产品类别：`kimi`、`dsh` 或 `generic`；不是认证依据 |
-| rootId | v1/v2/v3 数据空间 UUID，授权与客户端均绑定它，不使用本机路径作跨端身份 |
+| rootId | v1–v5 执行根的数据空间 UUID，授权与客户端均绑定它，跨端识别无需传递本机路径 |
 | connectionId | 一项明确授权的 profile/工作区连接 UUID |
 | runtimeInstanceId | 本次客户端实例 UUID；同一连接最多保留 8 项实例事实 |
 | Operation ownerInstanceId | Core 执行进程归属，与调用者身份分开 |
 
 `connection create` 只创建新私有目录及 `server-grants.json`、`client.json`。服务文件为 `{schemaVersion:0,grants:[...]}`；每项包含 rootId、connectionId、adapterId、harnessKind、label、accessToken、scopes，以及明确 capabilities/tools。客户端包含 schemaVersion、origin、rootId 和相同身份/凭据及所选 capabilities/tools；服务端授权仍由 grants 决定，修改客户端文件不能扩大范围。origin 固定为 `http://127.0.0.1:port`，不允许凭据、路径、跳转或远端域名。
 
-capabilities 为当前支持的功能分组列表（image-edit、image-generate、tts、transcribe），空列表只保留控制工具；tools 可进一步选择具体工具，空列表为零工具。音频两组需新 v3 根，旧根的握手与管理拒绝它们，见[音频流程](AUDIO_FLOWS.md)。两者与操作 scopes 分开。新授权持久写入具体名单，不因版本新增工具自动扩张。旧文件省略两项时仅解释为固定的旧图片编辑流程/12 工具，不迁移文件；显式 null、未知和重复项拒绝。
+连接按三个维度限制工具的使用范围。
+
+- `capabilities` 选择[内置功能分组](MCP.md#选择能力和工具)。持久流程按执行根版本逐步开放，v1 支持改图，v2 增加文生图，v3 增加语音、转写和音乐，v4 增加视频，v5 增加视觉。收件、出件和 HTML 截图还需配置相应服务。未选择内置分组和插件业务时，只保留连接控制工具。
+- `tools` 从可用工具中进一步选择，空列表表示零工具。
+- `scopes` 限制读取、创建、执行和停止等待等操作。
+
+新授权持久保存具体名单，升级不会自动开放新增工具。旧文件同时省略能力与工具字段时，仍沿用原图片编辑流程和固定的 12 个工具。显式 `null`、未知项和重复项会被拒绝。
 
 内置选项、权限标题、工具输入与说明来自同一 Core 声明。显式装配插件后，[统一目录](PLUGINS.md#core-能力目录与授权)列出五类贡献；查看/安装不会扩大授权。页面、表单、渲染器可独立选入 Panel。持久业务另由服务 `allowedOperations` 启用，再由连接可选 `pluginOperations` 保存准确 operations 依赖；缺省/空均不选择，不自动迁移旧连接或跟随升级。
 

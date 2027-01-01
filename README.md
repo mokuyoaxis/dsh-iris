@@ -24,7 +24,9 @@ Iris 将媒体模型服务、创作流程与产物管理统一到一个本地工
 围绕同一套 Core 引擎，Iris 提供四种使用方式：**独立 Web 工作台**、**通用 MCP 服务**、**Headless CLI** 以及 **DSH 原生插件**。供应商凭据、任务状态与作品均由 Core 统一托管，客户端按你授予的权限获取能力。
 
 > [!NOTE]
-> 本文面向稳定版 **Iris 0.4.0**（[发行说明](docs/releases/0.4.0.md) · [支持范围](docs/BETA_SCOPE.md) · [变更记录](CHANGELOG.md)）。从 `0.3.x` 升级请先阅读 [0.4 升级指南](docs/UPGRADING_0.4.md)（含第三方插件兼容检查）；更早版本另见 [0.3 升级指南](docs/UPGRADING_0.3.md)。
+> 本文面向 **Iris 0.4.0101**，npm 版本为 **0.4.101**（[发行说明](docs/releases/0.4.101.md) · [支持范围](docs/BETA_SCOPE.md) · [变更记录](CHANGELOG.md)）。从 `0.3.x` 升级请先阅读 [0.4 升级指南](docs/UPGRADING_0.4.md)（含第三方插件兼容检查）；更早版本另见 [0.3 升级指南](docs/UPGRADING_0.3.md)。
+
+在[作品库](docs/LOCAL_WEB.md#界面概览)粘贴完整 Run ID，按回车即可打开原流程。只想裁图时，在总览点[导入到裁剪](docs/CORE_QUICKSTART.md#local-crop)，当前创作草稿会保留。
 
 现已支持 **37 个经实测的准确 DSH 版本**（含 `0.4.0-rc.2` 与 `0.4.1-alpha.1`），接入 DSH `0.4` 按任务辅助模型与 `$DSH_HOME` 多目录工作区隔离，并提供插件自定义渲染器、自动表单与严格 TypeScript 类型支持。[查看插件契约](docs/PLUGINS.md)。
 
@@ -59,7 +61,7 @@ Iris 工作台采用明快简洁的界面与浅鸢尾配色，支持明暗主题
 
 ### 当前入口覆盖
 
-| 能力 | DSH / 独立 CLI（0.4.0） | Core Web / MCP（0.4.0） |
+| 能力 | DSH / 独立 CLI（0.4.101） | Core Web / MCP（0.4.101） |
 |---|---|---|
 | 图片生成、导入、编辑与选定 | 可用 | 可用（文生图需支持生成的执行根；支持 Web 与显式授权 MCP `iris_core_select_run` 选择作品） |
 | 语音合成、音频转写 | 可用 | v3 / v4 / v5 数据根可用 |
@@ -75,10 +77,12 @@ Iris 工作台采用明快简洁的界面与浅鸢尾配色，支持明暗主题
 
 ### Core 工作台
 
-为保证数据格式隔离，新部署请指定一个**新的私有目录**（0.2.x 旧工作区不会自动迁移；从 `0.3.3`–`0.3.10` 升级至 `0.4.0` 零迁移就地兼容，详见 [0.4 升级指南](docs/UPGRADING_0.4.md)）：
+想先试试本地工具？[裁剪并导出第一张 PNG](docs/CORE_QUICKSTART.md#local-crop) 只需要一张本地图片，无需配置模型或 API Key。
+
+为保证数据格式隔离，新部署请指定一个**新的私有目录**（0.2.x 旧工作区不会自动迁移；从 `0.3.3`–`0.3.10` 升级至 `0.4.101` 零迁移就地兼容，详见 [0.4 升级指南](docs/UPGRADING_0.4.md)）：
 
 ```bash
-npm install @mokuyoaxis/dsh-iris@0.4.0
+npm install @mokuyoaxis/dsh-iris@0.4.101
 
 IRIS_PREVIEW="$HOME/.iris/preview"
 mkdir -p "$IRIS_PREVIEW"
@@ -108,7 +112,7 @@ npx dsh-iris web serve \
 先运行 `dsh --version` 核对宿主属于[兼容矩阵](docs/DSH_COMPATIBILITY.md)中的 **37 个受支持准确版本**（覆盖 `0.1.2-rc.1` 至 `0.4.0-rc.2` 与 `0.4.1-alpha.1`），并确认已安装 `pnpm` 与对应版本的 Node.js（Iris 最低要求 ≥22.1.0；DSH `0.2.2-*` 要求 ≥24.9.0，`0.3.0-*`、`0.4.0-*` 与 `0.4.1-alpha.1` 要求 `^24.22.3 || >=26.13.1`）：
 
 ```bash
-dsh plugin --profile web add @mokuyoaxis/dsh-iris@0.4.0
+dsh plugin --profile web add @mokuyoaxis/dsh-iris@0.4.101
 dsh web
 ```
 
@@ -128,7 +132,7 @@ dsh web
 无需 DSH，直接在任意项目中安装使用：
 
 ```bash
-npm install @mokuyoaxis/dsh-iris@0.4.0
+npm install @mokuyoaxis/dsh-iris@0.4.101
 npx dsh-iris --help
 ```
 
@@ -173,7 +177,7 @@ npx dsh-iris --help
 | 工作台与接入 | [工作台登录](docs/WORKBENCH_LOGIN.md) · [Core Web 参考](docs/LOCAL_WEB.md) · [MCP 指南](docs/MCP.md) · [Core Skills](docs/CORE_SKILLS.md) |
 | 模型与业务流程 | [模型服务与健康光谱](docs/PROVIDER_SETTINGS.md) · [提示词优化](docs/PROMPT_OPTIMIZER.md) · [图片与 ComfyUI](docs/IMAGE_GENERATION.md) · [视频流程](docs/VIDEO_FLOWS.md) · [语音与转写](docs/AUDIO_FLOWS.md) · [音乐生成](docs/MUSIC.md) · [视觉与 OCR](docs/VISION_FLOWS.md) · [任务语义](docs/TASK_SEMANTICS.md) |
 | 插件与扩展 | [插件契约](docs/PLUGINS.md) · [启动选择](docs/PLUGIN_STARTUP.md) · [Panel 与外观](docs/PANEL_EXTENSIONS.md) · [多图对照板](docs/CONTACT_SHEET.md) |
-| 版本与架构 | [0.4.0 发行说明](docs/releases/0.4.0.md) · [0.4 升级指南](docs/UPGRADING_0.4.md) · [0.4.0-beta.2 预发布](docs/releases/0.4.0-beta.2.md) · [0.4.0-beta.1 预发布](docs/releases/0.4.0-beta.1.md) · [0.4.0-alpha.2 预发布](docs/releases/0.4.0-alpha.2.md) · [0.4.0-alpha.1 预发布](docs/releases/0.4.0-alpha.1.md) · [0.3.10 发行说明](docs/releases/0.3.10.md) · [0.3.9 发行说明](docs/releases/0.3.9.md) · [0.3.8 发行说明](docs/releases/0.3.8.md) · [0.3.7 发行说明](docs/releases/0.3.7.md) · [0.3.6 发行说明](docs/releases/0.3.6.md) · [0.3.5 发行说明](docs/releases/0.3.5.md) · [0.3.4 发行说明](docs/releases/0.3.4.md) · [0.3.3 发行说明](docs/releases/0.3.3.md) · [0.3.2 发行说明](docs/releases/0.3.2.md) · [0.3.1 发行说明](docs/releases/0.3.1.md) · [0.3.0 发行说明](docs/releases/0.3.0.md) · [0.3 升级指南](docs/UPGRADING_0.3.md) · [0.2.7 历史发行](docs/releases/0.2.7.md) · [CHANGELOG](CHANGELOG.md) · [ROADMAP](docs/ROADMAP.md) · [架构设计](docs/ARCHITECTURE.md) |
+| 版本与架构 | [0.4.101 发行说明](docs/releases/0.4.101.md) · [0.4.0 发行说明](docs/releases/0.4.0.md) · [0.4 升级指南](docs/UPGRADING_0.4.md) · [0.4.0-beta.2 预发布](docs/releases/0.4.0-beta.2.md) · [0.4.0-beta.1 预发布](docs/releases/0.4.0-beta.1.md) · [0.4.0-alpha.2 预发布](docs/releases/0.4.0-alpha.2.md) · [0.4.0-alpha.1 预发布](docs/releases/0.4.0-alpha.1.md) · [0.3.10 发行说明](docs/releases/0.3.10.md) · [0.3.9 发行说明](docs/releases/0.3.9.md) · [0.3.8 发行说明](docs/releases/0.3.8.md) · [0.3.7 发行说明](docs/releases/0.3.7.md) · [0.3.6 发行说明](docs/releases/0.3.6.md) · [0.3.5 发行说明](docs/releases/0.3.5.md) · [0.3.4 发行说明](docs/releases/0.3.4.md) · [0.3.3 发行说明](docs/releases/0.3.3.md) · [0.3.2 发行说明](docs/releases/0.3.2.md) · [0.3.1 发行说明](docs/releases/0.3.1.md) · [0.3.0 发行说明](docs/releases/0.3.0.md) · [0.3 升级指南](docs/UPGRADING_0.3.md) · [0.2.7 历史发行](docs/releases/0.2.7.md) · [CHANGELOG](CHANGELOG.md) · [ROADMAP](docs/ROADMAP.md) · [架构设计](docs/ARCHITECTURE.md) |
 
 DSH 随包附带 [`iris-use`](.dsh/skills/iris-use/SKILL.md)、[`iris-compose-media`](.dsh/skills/iris-compose-media/SKILL.md) 与 [`iris-verify-ui`](.dsh/skills/iris-verify-ui/SKILL.md) 三项 Skill。
 

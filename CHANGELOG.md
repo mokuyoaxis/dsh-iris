@@ -4,6 +4,15 @@
 
 ## [Unreleased]
 
+## [0.4.101] - 2027-01-01
+
+**Iris 0.4.0101**（npm `0.4.101`）改进工作台的流程查找、裁剪与预览恢复。沿用 0.4.0 的 Core 数据格式、生产依赖和 DSH 兼容范围。[发行说明](docs/releases/0.4.101.md)
+
+- 在作品库粘贴完整 Run ID，按回车直接打开原流程。用「搜索关联」查找引用该 ID 的记录。
+- 在总览的收件目录选择「导入到裁剪」，保留创作草稿。替换草稿前提示受影响的内容，保护未保存的裁剪选区。
+- 图片与音频预览可分别重读原作品，预览失败后无需重新入库。减少触摸按钮间隙时的误操作。
+- 修复最近流程刷新完成后把用户带回创作页的问题。列表读取期间收到写入通知时，完成读取后再刷新，减少新流程暂时不可见的情况。
+
 ## [0.4.0] - 2026-12-30
 
 **Iris 0.4.0** 正式版整合 `0.4.0-alpha.1` 至 `0.4.0-beta.2` 的全部变化，并新增支持 DeepSeek Harness `0.4.0-rc.2`（上游 `latest`）与 `0.4.1-alpha.1`（合计 **37 个准确 DSH 版本**）。本版延续 `contractVersion: 0`，零新增生产依赖、零数据根迁移，支持从 `0.3.10` 就地升级与回退。详见[发行说明](docs/releases/0.4.0.md)与 [0.4 升级指南](docs/UPGRADING_0.4.md)。
@@ -703,7 +712,8 @@ Iris 0.2.0 要求 Node.js ≥ 22.0.0，DSH 插件仅支持 `0.2.0-rc.2`；旧宿
 - 上传采用流式限额、临时 `.part` 文件和原子落盘，失败时会清理未完成文件。
 - 修改状态的路由拒绝明确的跨站请求，媒体文件继续使用随机能力令牌访问。
 
-[Unreleased]: https://github.com/mokuyoaxis/dsh-iris/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/mokuyoaxis/dsh-iris/compare/v0.4.101...HEAD
+[0.4.101]: https://github.com/mokuyoaxis/dsh-iris/compare/v0.4.0...v0.4.101
 [0.4.0]: https://github.com/mokuyoaxis/dsh-iris/compare/v0.3.10...v0.4.0
 [0.4.0-beta.2]: https://github.com/mokuyoaxis/dsh-iris/compare/v0.4.0-beta.1...v0.4.0-beta.2
 [0.4.0-beta.1]: https://github.com/mokuyoaxis/dsh-iris/compare/v0.4.0-alpha.2...v0.4.0-beta.1

@@ -5,6 +5,7 @@ import path from 'node:path';
 import { createApplicationRuntime } from '../lib/application-runtime.js';
 import { createConnectionPair, readConnectionGrants } from '../lib/core-connections.js';
 import { runArtifactRoles } from '../lib/core-lineage.js';
+import { planCoreDeletion, quarantineCoreFiles } from '../lib/core-maintenance.js';
 import { commitFlowCreation, flowId, prepareFlowCreation, updateFlowRun } from '../lib/flow-store.js';
 import { createLocalReadApi } from '../lib/local-api.js';
 import { FLOW_BINDING, FLOW_MODEL, FLOW_SOURCE, imageFlowFixture, readFlowEvents } from './fixtures/image-flow-fixture.mjs';
@@ -39,7 +40,13 @@ try {
   const { run: completed } = await app.execute('flow.continue', { run_id: oldest.id });
   await app.execute('flow.select', { run_id: oldest.id, artifact_id: completed.output.artifactId });
   const { run: unselected } = await create();
+  const { artifact: unused } = await app.execute('artifact.import', { image_bytes: FLOW_SOURCE });
   await app.dispose();
+
+  // Core can quarantine unreferenced artifacts, never a Run or its live source.
+  assert.equal(planCoreDeletion(dataRoot, { artifact_ids: [source.id] }).allowed, false);
+  const deletion = planCoreDeletion(dataRoot, { artifact_ids: [unused.id] });
+  assert.equal(quarantineCoreFiles(dataRoot, deletion).state, 'committed');
 
   for (const recipe of ['image-generate/v0', 'video-generate/v0', 'music/v0']) {
     for (let i = 0; i < 45; i++) {
@@ -85,6 +92,30 @@ try {
 
   const before = snapshot(), providerEvents = readFlowEvents(dataRoot);
   const { openSync, readFileSync } = fs;
+  const runReads = [];
+  fs.readFileSync = (file, ...args) => {
+    if (typeof file === 'string' && path.dirname(file) === path.join(dataRoot, 'flow-store/v0/runs')) runReads.push(path.basename(file));
+    return readFileSync(file, ...args);
+  };
+  try {
+    const detail = await request('/runs/' + oldest.id);
+    assert.equal(detail.status, 200);
+    assert.equal(detail.body.id, oldest.id);
+    assert.equal(detail.body.selection.artifactId, completed.output.artifactId);
+    assert.deepEqual(runReads, [oldest.id + '.json']);
+  } finally { fs.readFileSync = readFileSync; }
+  assert.equal((await request('/runs/' + oldest.id, { headers: { Authorization: '' } })).status, 401);
+  assert.equal((await request('/runs/' + oldest.id, { headers: scoped })).status, 200);
+  for (const [route, headers, status, code] of [
+    ['/runs/' + speech.id, scoped, 403, 'IRIS_CONNECTION_CAPABILITY_DENIED'],
+    ['/runs/' + originMusicRunId, {}, 404, 'IRIS_API_NOT_FOUND'],
+    ['/runs/run_invalid', {}, 400, 'IRIS_API_INPUT_INVALID'],
+    ['/artifacts/' + unused.id + '/content', {}, 404, 'IRIS_API_NOT_FOUND']
+  ]) {
+    const result = await request(route, { headers });
+    assert.equal(result.status, status);
+    assert.equal(result.body.error.code, code);
+  }
   const fromObjectStore = file => typeof file === 'string' && file.includes(`${path.sep}objects${path.sep}`);
   fs.openSync = (file, ...args) => { assert.equal(fromObjectStore(file), false, 'search opened media bytes'); return openSync(file, ...args); };
   fs.readFileSync = (file, ...args) => { assert.equal(fromObjectStore(file), false, 'search read media bytes'); return readFileSync(file, ...args); };
@@ -179,8 +210,8 @@ try {
     fs.openSync = openSync;
     fs.readFileSync = readFileSync;
   }
-  assert.deepEqual(snapshot(), before, 'search must not change the data root');
-  assert.deepEqual(readFlowEvents(dataRoot), providerEvents, 'search must not call the provider');
+  assert.deepEqual(snapshot(), before, 'search and inspect must not change the data root');
+  assert.deepEqual(readFlowEvents(dataRoot), providerEvents, 'search and inspect must not call the provider');
 } finally {
   await api?.dispose();
   await app.dispose();

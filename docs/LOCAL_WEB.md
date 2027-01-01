@@ -1,9 +1,20 @@
-# 本地 Core 工作台（0.4.0）
+# 本地 Core 工作台（0.4.101）
 
 Iris 的独立 Web 工作台（`web serve`）基于[本地 API](LOCAL_API.md) 构建，无需启动 DSH，即可在浏览器中完成模型服务管理、媒体创作、作品管理、网络配置与 MCP 客户端授权。
 
 > [!TIP]
-> 首次从零搭建请直接阅读[从零启动工作台](CORE_QUICKSTART.md)。本文汇总工作台的界面功能、启动开关、权限隔离与开发验证方式，作为完整参考手册使用。
+> 初次使用可以先[裁剪并导出一张 PNG](CORE_QUICKSTART.md#local-crop)，全程不调用模型。需要生成作品或连接 Agent 时，参阅[从零启动工作台](CORE_QUICKSTART.md)。本文汇总界面功能、启动开关、权限隔离与开发验证方式。
+
+## 从收件目录选图
+
+启动工作台时用 `--inbox-dir` 指定收件目录，并用 `--allow-local-writes` 允许本地入库。在 **总览 → 收件目录安全入库** 找到图片，按用途选择操作。原文件会留在收件目录。
+
+- **导入到裁剪** 直接打开 **本地工具 → 任意裁剪** 并选中这张图，保留当前创作草稿。切换图片前会提示是否放弃未保存的选区。如果在导入期间切到别页，可回到总览点 **打开裁剪**。
+- **导入并创作** 打开创作草稿。如果操作会替换已有草稿内容，先查看弹窗列出的变化，选择 **保留草稿** 或 **替换并导入**。
+
+创作页已选用图片或音频但预览失败时，点 **重新读取图片预览** 或 **重新读取音频预览**。重读使用已入库的作品。若已用新文件覆盖收件目录中的同名文件，想使用新版时再从目录选一次。
+
+仍在使用 0.4.0 时，可先导入图片，再到本地工具手动选图。详见[快速入门](CORE_QUICKSTART.md#local-crop)。
 
 ## 界面概览
 
@@ -15,9 +26,13 @@ Iris 的独立 Web 工作台（`web serve`）基于[本地 API](LOCAL_API.md) �
 
   0.3.6 新增「全部」类别。当前类别没有结果时，可以用原查询词在全部类别中搜索。复制的 Task、对比图、OCR 报告或重试来源 ID 也可以用来找回原流程。[0.3.6 发行说明](releases/0.3.6.md)
 
-  从作品库打开流程后，点击「返回作品库」或「作品」页签，可以回到原卡片并继续翻页。在「未选择」中选用一张图片后，该流程会移出筛选结果，焦点回到筛选按钮。直接打开流程链接时不显示返回按钮。
+  **按流程 ID 打开**。在已连接的作品库里粘贴完整 Run ID（`run_` 后跟 24 位十六进制字符，忽略大小写和首尾空白），按回车或点击「打开该流程」。工作台按当前权限直接读取原流程，当前类别和选用筛选不影响打开。找不到流程时会留在作品库，方便核对 ID。需要查看来源时，再展开「来源与派生血缘」。
 
-  工作台仅在当前连接内保留列表摘要。其他客户端的改动可能稍后才显示，点击「刷新」可从第一页读取最新结果。更换类别、筛选或搜索词也会回到第一页。断开连接或重载页面后不保留浏览位置。
+  输入完整 Run ID 后，下方保留原列表。要查找引用该 ID 的重试流程，点击「搜索关联」，按当前类别和筛选查看匹配结果。ID 片段、作品 ID、任务 ID、模型和类型仍会自动搜索。
+
+  点击「返回作品库」或「作品」页签可继续翻页。按 ID 打开后焦点回到搜索框，从卡片打开后焦点回到原卡片。在「未选择」中打开卡片并选用图片后，该流程会移出筛选结果，焦点回到筛选按钮。直接访问流程链接时不显示返回按钮。
+
+  工作台仅在当前连接内保留列表摘要。其他客户端的改动可能稍后才显示，点击「刷新」可从第一页读取最新结果。更换类别、筛选或执行新搜索也会回到第一页。断开连接或重载页面后不保留浏览位置。
 
   粘贴完整作品 ID（`artifact_` 后跟 24 位十六进制字符）后，卡片会标出该作品在流程中的用途。例如，在「全部」中搜索一段被转写两次的合成语音，两条转写会显示「用作来源」，语音合成会显示「本流程产出」。想找原始语音时，打开标有「本流程产出」的卡片即可。图片可以同时标为「本流程产出、已选用」。卡片也能标出对比图、报告和重试来源。片段、流程 ID 和任务 ID 搜索仍可用，结果中不显示这些提示。
 
@@ -61,7 +76,7 @@ npx dsh-iris flow list --data-root /absolute/path/to/flow-root
 npx dsh-iris web serve --data-root /absolute/path/to/flow-root --port 4173
 ```
 
-> 本地项目安装 `@mokuyoaxis/dsh-iris@0.4.0` 时，`dsh-iris` 不会自动加入全局 `PATH`，请使用 `npx dsh-iris ...`；若从已执行 `npm ci` 的源码仓库运行，请将 `npx dsh-iris` 替换为 `node bin/dsh-iris.js`。
+> 本地项目安装 `@mokuyoaxis/dsh-iris@0.4.101` 时，`dsh-iris` 不会自动加入全局 `PATH`，请使用 `npx dsh-iris ...`；若从已执行 `npm ci` 的源码仓库运行，请将 `npx dsh-iris` 替换为 `node bin/dsh-iris.js`。
 
 服务默认仅监听 `127.0.0.1`（不指定 `--port` 时使用随机端口），请在浏览器中打开终端输出的完整地址。
 
@@ -133,6 +148,7 @@ npx dsh-iris web serve --data-root /absolute/new-core \
 
 ```bash
 node tests/local-web.mjs
+node tests/gallery-search-api.mjs
 node tests/workbench-auth.mjs
 node tests/workbench-password-api.mjs
 node tests/workbench-password-cli.mjs
@@ -143,6 +159,8 @@ node scripts/verify-local-web-browser.mjs \
   --output /absolute/path/to/evidence-dir
 ```
 
+在源码仓库中运行 `node scripts/benchmark-workspace.mjs 100`，可用隔离的临时工作区测量启动、分页、流程详情、操作历史、血缘和本地排队与取消。数字为流程总数，范围为 40 至 10,000。追加 `--drafts` 可对照只有图片草稿的只读工作区。脚本以 JSON Lines 输出毫秒数和应用层文件读取次数，使用模拟生成结果，结束后清理样本。
+
 <details>
 <summary>完整 API 测试与 Chromium 场景验证开关清单</summary>
 
@@ -151,6 +169,7 @@ node scripts/verify-local-web-browser.mjs \
 **`scripts/verify-local-web-browser.mjs` 场景开关**（按需单独启用，可追加 `--no-sandbox`）：
 - 基础 / 连接与选择：`--connection-management`、`--allow-selection`
 - 流程与恢复：`--recovery`、`--creation`、`--mode-closure`
+- 作品库按 ID 打开、关联搜索、跨页返回与音乐重试可用 `--v033` 验证。
 - 供应商与面板：`--panel-c3`、`--provider-workbench`、`--plugin-panel`、`--panel-feedback`
 - 媒体与登录：`--overview`、`--image-generation`、`--comfyui`、`--video`、`--audio`、`--vision`、`--locate`、`--summarize`、`--local-tools`、`--password-login`、`--login`
 

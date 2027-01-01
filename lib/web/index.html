@@ -91,6 +91,7 @@
           <div class="overview-inbox-actions"><span id="overview-inbox-count" class="badge">只读目录</span><button id="overview-inbox-refresh" class="quiet" type="button">刷新目录</button></div>
         </div>
         <p id="overview-inbox-feedback" class="field-note" role="status" aria-live="polite" hidden></p>
+        <p id="overview-import-status" class="field-note" role="status" hidden></p>
         <ul id="overview-inbox-list" class="inbox-file-list" aria-label="收件目录可导入文件"></ul>
         <p id="overview-inbox-empty" class="field-note" hidden>当前收件目录顶层没有可导入的 PNG/JPEG/WebP 图片或受支持音频文件。</p>
       </section>
@@ -170,7 +171,16 @@ dsh-iris network catalog create --network-config /private/network-v2.json --prov
     <section id="gallery-panel" hidden aria-labelledby="gallery-title">
       <div class="page-heading"><div><p class="eyebrow">YOUR COLLECTION</p><h1 id="gallery-title">灵感，留在这里。</h1><p class="muted">每一次选择，都可以回到原来的创作。</p></div><button id="gallery-new" class="secondary" type="button">＋ 新建流程</button></div>
       <div id="gallery-types" class="view-switch gallery-types" aria-label="作品类别" hidden><button type="button" data-gallery-kind="all" aria-pressed="false">全部</button><button type="button" data-gallery-kind="image" aria-pressed="true">图片</button><button type="button" data-gallery-kind="video" aria-pressed="false" hidden>视频</button><button type="button" data-gallery-kind="speech" aria-pressed="false">语音</button><button type="button" data-gallery-kind="transcribe" aria-pressed="false">转写</button><button type="button" data-gallery-kind="music" aria-pressed="false" hidden>音乐</button><button type="button" data-gallery-kind="vision" aria-pressed="false" hidden>看图</button><button type="button" data-gallery-kind="ocr" aria-pressed="false" hidden>OCR</button><button type="button" data-gallery-kind="locate" aria-pressed="false" hidden>定位</button><button type="button" data-gallery-kind="summarize" aria-pressed="false" hidden>摘要</button></div>
-      <div class="gallery-toolbar"><div id="gallery-filters" class="view-switch" aria-label="作品筛选"><button type="button" data-filter="all" aria-pressed="true">全部 <span>0</span></button><button type="button" data-filter="selected" aria-pressed="false">已选择 <span>0</span></button><button type="button" data-filter="unselected" aria-pressed="false">未选择 <span>0</span></button></div><input id="gallery-search" class="gallery-search" type="search" maxlength="128" placeholder="搜索模型、类型或 ID" aria-label="搜索作品库流程"><button id="gallery-refresh" class="quiet" type="button">刷新</button></div>
+      <div class="gallery-toolbar">
+        <div id="gallery-filters" class="view-switch" aria-label="作品筛选"><button type="button" data-filter="all" aria-pressed="true">全部 <span>0</span></button><button type="button" data-filter="selected" aria-pressed="false">已选择 <span>0</span></button><button type="button" data-filter="unselected" aria-pressed="false">未选择 <span>0</span></button></div>
+        <input id="gallery-search" class="gallery-search" type="search" maxlength="128" placeholder="搜索模型、类型或 ID" aria-label="搜索作品库流程" aria-describedby="gallery-run-status">
+        <div id="gallery-run-actions" hidden>
+          <button id="gallery-open" type="button">打开该流程</button>
+          <button id="gallery-related" class="secondary" type="button">搜索关联</button>
+        </div>
+        <button id="gallery-refresh" class="quiet" type="button">刷新</button>
+      </div>
+      <p id="gallery-run-status" class="field-note" role="status"></p>
       <p id="gallery-feedback" class="muted" role="status" aria-live="polite"></p>
       <div id="gallery-grid" class="gallery-grid" aria-busy="false"></div>
       <div id="gallery-empty" class="empty-collection" hidden><span aria-hidden="true">✧</span><h2>留一点空间给下一次灵感</h2><p class="muted">这里还没有符合筛选的流程。已有作品和选择仍保留在原工作区。</p><button id="gallery-search-all" class="secondary" type="button" hidden>在全部类别中搜索</button></div>
@@ -228,6 +238,7 @@ dsh-iris network catalog create --network-config /private/network-v2.json --prov
             <button id="tool-crop-reset" class="quiet" type="button">重置为全图</button>
           </div>
         </div>
+        <button id="tool-crop-retry" type="button" class="secondary" hidden>重新读取原图</button>
         <p id="tool-crop-feedback" class="field-note" role="status" aria-live="polite" hidden></p>
         <section id="tool-crop-result" class="locate-crop-result" hidden aria-label="本地裁剪结果">
           <div class="locate-crop-preview-row">
@@ -568,8 +579,12 @@ dsh-iris network catalog create --network-config /private/network-v2.json --prov
             <label id="source-input-label" for="image-file" class="field-label">原图</label>
             <label id="image-drop" class="image-drop" for="image-file"><img id="input-preview" alt="待创作的原图" hidden><span><strong id="file-name">选择一张图片</strong><small>点击或拖入 PNG / JPEG / WebP</small></span><span class="upload-arrow" aria-hidden="true">↗</span><input id="image-file" type="file" accept="image/png,image/jpeg,image/webp" aria-describedby="image-help"></label>
             <p id="image-help" class="field-note">仅支持静态图片，最大 20 MiB。</p>
+            <p id="inbox-image-note" class="field-note" role="status" hidden></p>
+            <button type="button" id="inbox-image-reload" class="secondary" hidden>重新读取图片预览</button>
             </div>
-            <div id="audio-source-input" hidden><label id="audio-source-label" for="audio-file" class="field-label">原音频</label><label class="file-button secondary" for="audio-file">选择音频<input id="audio-file" type="file" accept="audio/wav,audio/x-wav,audio/mpeg,audio/ogg,audio/flac,.wav,.mp3,.ogg,.flac"></label><p id="audio-file-name" class="field-note">WAV / MP3 / OGG / FLAC，最大20 MiB。</p><audio id="audio-input-preview" controls preload="metadata" hidden></audio></div>
+            <div id="audio-source-input" hidden><label id="audio-source-label" for="audio-file" class="field-label">原音频</label><label class="file-button secondary" for="audio-file">选择音频<input id="audio-file" type="file" accept="audio/wav,audio/x-wav,audio/mpeg,audio/ogg,audio/flac,.wav,.mp3,.ogg,.flac"></label><p id="audio-file-name" class="field-note">WAV / MP3 / OGG / FLAC，最大20 MiB。</p><audio id="audio-input-preview" controls preload="metadata" hidden></audio>
+            <p id="inbox-audio-note" class="field-note" role="status" hidden></p>
+            <button type="button" id="inbox-audio-reload" class="secondary" hidden>重新读取音频预览</button></div>
             <details id="inbox-picker" class="inbox-picker compact-details" hidden>
               <summary><span>从收件目录导入 <small id="inbox-picker-summary">只读目录 · ≤20 MiB，免浏览器上传</small></span><span class="disclosure">展开</span></summary>
               <div class="inbox-picker-bar"><span class="field-note">由本机 Core 直接导入，不修改或删除原文件。</span><button id="inbox-refresh" class="quiet inline-button" type="button">刷新</button></div>
@@ -597,6 +612,7 @@ dsh-iris network catalog create --network-config /private/network-v2.json --prov
           <div class="model-management"><button id="manage-models" class="quiet inline-button" type="button">管理模型 ↗</button></div>
           <button id="start-edit" class="full" type="submit" disabled>开始改图</button>
           <p id="creation-help" class="field-note">读取权限中…</p>
+          <p id="inbox-picker-status" class="field-note" role="status" hidden></p>
           <p id="creation-feedback" role="status" aria-live="polite" hidden></p>
         </form>
         <details id="model-panel" class="compact-details"><summary><span>模型与配置 <small id="model-summary">读取中</small></span><span class="disclosure">展开</span></summary><p id="model-note" class="muted"></p><ul id="model-list"></ul></details>
@@ -730,6 +746,15 @@ dsh-iris network catalog create --network-config /private/network-v2.json --prov
     <footer>Iris · 本地创作，随时接续<span>面向 0.3 的 Core 工作台</span></footer>
   </main>
   </div></div>
+  <dialog id="inbox-replace" aria-labelledby="inbox-replace-title" aria-describedby="inbox-replace-detail">
+    <h2 id="inbox-replace-title">替换当前草稿？</h2>
+    <p id="inbox-replace-detail"></p>
+    <p class="field-note">已保存的作品和收件目录中的文件不受影响。</p>
+    <form method="dialog" class="export-actions">
+      <button id="inbox-keep" class="secondary" value="keep" autofocus>保留草稿</button>
+      <button id="inbox-confirm" value="replace">替换并导入</button>
+    </form>
+  </dialog>
   <dialog id="image-dialog" aria-labelledby="image-dialog-title"><div class="section-heading"><h2 id="image-dialog-title">图片预览</h2><button id="close-image-dialog" class="quiet" type="button" aria-label="关闭图片预览">关闭</button></div><div class="dialog-stage-frame"><img id="expanded-image" alt="放大的作品"><svg id="expanded-overlay" class="locate-overlay" aria-hidden="true" hidden></svg></div><p class="field-note">显示原始图片，不改变作品像素。</p></dialog>
   <dialog id="prompt-editor-dialog" class="prompt-editor" aria-labelledby="prompt-editor-title">
     <div class="section-heading"><h2 id="prompt-editor-title">提示词编辑</h2><button id="prompt-editor-close" class="quiet" type="button">关闭</button></div>

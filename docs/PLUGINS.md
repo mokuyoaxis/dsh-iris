@@ -3,7 +3,7 @@
 `@mokuyoaxis/dsh-iris/plugins`（随附完整 TypeScript 类型声明）为第三方开发者提供可组合的扩展机制，支持在一个独立插件中贡献 **Provider 协议**、**持久业务操作**、**工作台页面**、**设置表单**与 **Artifact 预览器**。
 
 > [!NOTE]
-> 本文描述插件贡献的 [最小兼容面](BETA_SCOPE.md#最小插件兼容面)。想直接从可运行示例起步，请参考[独立插件开发与验收](PLUGIN_DEVELOPMENT.md)、[`templates/plugin-starter`](../templates/plugin-starter/README.md) 与 [`templates/provider-starter`](../templates/provider-starter/README.md)；准备升级至 `0.4.0` 时请核对 [0.4 升级指南](UPGRADING_0.4.md)。
+> 本文描述插件贡献的 [最小兼容面](BETA_SCOPE.md#最小插件兼容面)。想直接从可运行示例起步，请参考[独立插件开发与验收](PLUGIN_DEVELOPMENT.md)、[`templates/plugin-starter`](../templates/plugin-starter/README.md) 与 [`templates/provider-starter`](../templates/provider-starter/README.md)；准备升级至 `0.4.x` 时请核对 [0.4 升级指南](UPGRADING_0.4.md)。
 >
 > **公开子路径边界**：第三方插件与 Node 宿主统一导入 `@mokuyoaxis/dsh-iris/plugins`（不要依赖 `lib/` 内部文件）。`@mokuyoaxis/dsh-iris/client` 仅面向 DSH 浏览器 `ModuleLoader` 入口与 TypeScript `import type` 类型引用，不可在 Node.js 运行时直接 `import`。
 
@@ -80,7 +80,7 @@ try {
 ```
 
 > [!IMPORTANT]
-> **区分运行时版本比较与 npm `peerDependencies` 解析**（完整升级步骤见 [0.4 升级指南](UPGRADING_0.4.md#第三方插件作者必读040-正式版门禁)）：
+> **区分运行时版本比较与 npm `peerDependencies` 解析**（完整升级步骤见 [0.4 升级指南](UPGRADING_0.4.md#第三方插件作者必读040-正式版门禁已生效)）：
 > - **运行时 `compatibility`** 使用 SemVer 闭开区间（`min <= coreVersion < maxExclusive`），不支持 npm 的 `^`/`~`/`||` 语法。`0.4.x` 延续 `contractVersion: 0` 平滑兼容：声明 `maxExclusive: '0.4.0'` 的旧插件在运行时仍允许装载于 `0.4.0-alpha.*` / `0.4.0-beta.*` 预发布期，但在 `0.4.0` 正式版将被 `IRIS_PLUGIN_INCOMPATIBLE` 拒绝；涵盖 `0.3.x` 与 `0.4.x` 的插件可声明 `min: '0.3.0-alpha.1', maxExclusive: '0.5.0'`（同一比较规则允许 `0.5.0-alpha.1`，拒绝 `0.5.0`）。
 > - **npm `peerDependencies`** 遵循 npm SemVer 范围规则：旧范围 `>=0.3.0-alpha.1 <0.4.0` 在 `npm install` 时不匹配 `0.4.0-alpha.*` / `0.4.0-beta.*` 与 `0.4.0` 正式版；需要同时支持 `0.3.x` 与 `0.4.x`（含预发布）安装的独立包可声明 `">=0.3.0-alpha.1 <0.4.0 || >=0.4.0-alpha.1 <0.5.0"`。第三方插件作者可按需保留原有声明，升级至 `0.4.0` 正式版前再显式扩宽窗口。
 
